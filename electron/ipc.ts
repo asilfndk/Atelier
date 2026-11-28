@@ -12,7 +12,8 @@ import {
   type TrackInput,
 } from "@/lib/repo";
 import type { TrackedProduct } from "@/db/schema";
-import { emitProductsChanged } from "./app-state";
+import { isAppUrl } from "@/lib/app-url";
+import { appBaseUrl, emitProductsChanged } from "./app-state";
 import { setAutoLaunch } from "./autolaunch";
 import { notifyTest } from "./notifications";
 import { checkAll, reschedule } from "./scheduler";
@@ -44,14 +45,30 @@ const settingsPatchSchema = z
   })
   .strict();
 
+type Handler = Parameters<typeof ipcMain.handle>[1];
+
+/** ipcMain.handle that answers only the app's own page, never a foreign frame. */
+function handle(channel: string, fn: Handler): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    let url = "";
+    try {
+      url = e.senderFrame?.url ?? "";
+    } catch {
+      // Frame already gone: treat as untrusted.
+    }
+    if (!isAppUrl(url, appBaseUrl())) throw new Error("Untrusted IPC sender.");
+    return fn(e, ...args);
+  });
+}
+
 /**
  * Renderer ↔ Main bridge. All channels are whitelisted and exposed through
  * preload as `window.api.*`.
  */
 export function registerIpc(): void {
-  ipcMain.handle("check-url", async (_e, url: string) => checkUrl(url, true));
+  handle("check-url", async (_e, url: string) => checkUrl(url, true));
 
-  ipcMain.handle("track", async (_e, input: TrackInput & { url: string }) => {
+  handle("track", async (_e, input: TrackInput & { url: string }) => {
     const scraper = getScraperForUrl(input.url);
     if (!scraper) throw new Error("This link isn't supported.");
     const parsed = scraper.parseUrl(input.url);
@@ -65,16 +82,16 @@ export function registerIpc(): void {
     return product;
   });
 
-  ipcMain.handle("untrack", async (_e, id: number) => {
+  handle("untrack", async (_e, id: number) => {
     untrackProduct(id);
     emitProductsChanged();
     return { ok: true };
   });
 
-  ipcMain.handle("list-products", async () => listProducts());
+  handle("list-products", async () => listProducts());
 
   // Per-product tracking settings (e.g. toggle price tracking later).
-  ipcMain.handle(
+  handle(
     "update-product",
     async (
       _e,
@@ -87,11 +104,11 @@ export function registerIpc(): void {
     },
   );
 
-  ipcMain.handle("price-history", async (_e, id: number) => priceHistory(id));
+  handle("price-history", async (_e, id: number) => priceHistory(id));
 
-  ipcMain.handle("get-settings", async () => getSettings());
+  handle("get-settings", async () => getSettings());
 
-  ipcMain.handle("set-settings", async (_e, patch) => {
+  handle("set-settings", async (_e, patch) => {
     const next = updateSettings(settingsPatchSchema.parse(patch));
     if ("checkIntervalCron" in patch) reschedule();
     if ("autolaunch" in patch) setAutoLaunch(next.autolaunch);
@@ -107,12 +124,12 @@ export function registerIpc(): void {
   });
 
   // Manual "check now"
-  ipcMain.handle("check-now", async () => {
+  handle("check-now", async () => {
     await checkAll();
     return { ok: true };
   });
 
-  ipcMain.handle("open-external", async (_e, url: string) => {
+  handle("open-external", async (_e, url: string) => {
     // Never hand file:/custom schemes to the OS.
     const u = new URL(String(url));
     if (u.protocol !== "http:" && u.protocol !== "https:") {
@@ -123,14 +140,14 @@ export function registerIpc(): void {
   });
 
   // Test notification: triggers macOS registration + shows the user it works.
-  ipcMain.handle("test-notification", async () => {
+  handle("test-notification", async () => {
     notifyTest();
     return { ok: true };
   });
 
   // Update check (GitHub Releases).
-  ipcMain.handle("get-app-version", async () => app.getVersion());
-  ipcMain.handle("update-check", async () => checkForUpdate());
-  ipcMain.handle("update-download", async () => downloadUpdate());
-  ipcMain.handle("update-state", async () => getUpdateState());
+  handle("get-app-version", async () => app.getVersion());
+  handle("update-check", async () => checkForUpdate());
+  handle("update-download", async () => downloadUpdate());
+  handle("update-state", async () => getUpdateState());
 }

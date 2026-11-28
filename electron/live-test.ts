@@ -52,7 +52,7 @@ const PARITY = new Set<string>([
 const LISTINGS = [
   // Nike — multi-colorway shoe + a "Tall" length option.
   "https://www.nike.com/tr/t/hybrid-rn-erkek-antrenman-ayakkabisi-pxCEblh5/IV5066-600",
-  "https://www.nike.com/tr/t/jordan-brooklyn-chore-erkek-ceketi-LOwsuQb8/IM8989-010",
+  "https://www.nike.com/tr/t/club-therma-fit-tam-boy-fermuarli-erkek-ceketi-egg2uTKt/IX7021-010",
   // Canonical (share) URL with no /<styleColor> segment.
   "https://www.nike.com/tr/t/jordan-brooklyn-realtree-crew-yaka-erkek-sweatshirtu-IoOznQA9",
   "https://www.barcin.com/nike-jordan-flt-wings-fleece-erkek-sweatshirt-siyah-siyah-beyaz/?integration_color_hash=Siyah-Siyah-Kırmızı",
@@ -109,7 +109,7 @@ const LISTINGS = [
   "https://www.adidas.com.tr/tr/adidas-3-stripes-bone/IA8306.html",
   // Puma (Magento) — three colors, one on sale; sold-out sizes; a pinned ?beden.
   "https://tr.puma.com/teamgoal-casuals-football-erkek-sweatshirt-658592-03.html",
-  "https://tr.puma.com/puma-club-light-unisex-ayakkabi-407329-01.html",
+  "https://tr.puma.com/ca-pro-classic-ii-ayakkabi-402366-01.html",
   "https://tr.puma.com/puma-elements-unisex-corap-3-lu-paket-947108-01.html?beden=35-38",
   "https://www.victoriassecret.com.tr/victoria-s-secret-saten-dantel-detayli-askili-bluz-ve-firfirli-sort-takimi-VS27291321",
   "https://www.boyner.com.tr/nike-if2070-084-m-nk-df-miler-7bf-short-gri-erkek-sort-p-15937651",
