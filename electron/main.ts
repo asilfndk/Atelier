@@ -1,9 +1,14 @@
 import { join } from "node:path";
 import { BrowserWindow, app, powerMonitor } from "electron";
-import { registerWindowCreator, setMainWindow } from "./app-state";
+import { isAppUrl } from "@/lib/app-url";
+import {
+  DEV_URL,
+  appBaseUrl,
+  registerWindowCreator,
+  setMainWindow,
+} from "./app-state";
 
 const isDev = !app.isPackaged;
-const DEV_URL = "http://localhost:3000";
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -19,6 +24,15 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+
+  // The window holds window.api: it must never leave the app's own pages
+  // (a dropped link or file would otherwise load with the full bridge).
+  const stayInApp = (e: { url: string; preventDefault(): void }) => {
+    if (!isAppUrl(e.url, appBaseUrl())) e.preventDefault();
+  };
+  win.webContents.on("will-navigate", stayInApp);
+  win.webContents.on("will-redirect", stayInApp);
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   if (isDev) {
     win.loadURL(DEV_URL);

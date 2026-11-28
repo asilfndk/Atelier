@@ -1,3 +1,4 @@
+import { isWebUrl } from "../app-url";
 import { normalizeRaw } from "./normalize";
 import { productStockSchema, type ProductStock } from "./types";
 
@@ -64,6 +65,18 @@ function blockHeavyResources(win: import("electron").BrowserWindow): void {
   );
 }
 
+/**
+ * Store pages run untrusted JS: refuse every permission (notifications,
+ * external-protocol handoff to macOS, media...). Set once per session.
+ */
+const lockedSessions = new WeakSet<import("electron").Session>();
+function lockDownSession(ses: import("electron").Session): void {
+  if (lockedSessions.has(ses)) return;
+  lockedSessions.add(ses);
+  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  ses.setPermissionCheckHandler(() => false);
+}
+
 /** Realistic browser headers to get past Akamai bot protection (once per session). */
 function applyRealisticHeaders(win: import("electron").BrowserWindow): void {
   win.webContents.session.webRequest.onBeforeSendHeaders((details, cb) => {
@@ -111,6 +124,15 @@ export async function scrapeWithBrowser(
       },
     });
     win.webContents.setUserAgent(USER_AGENT);
+    lockDownSession(win.webContents.session);
+    // No popups, and the main frame stays on http(s): store redirects and
+    // re-navigations still work, custom schemes and file: are dropped.
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    const webOnly = (e: { url: string; preventDefault(): void }) => {
+      if (!isWebUrl(e.url)) e.preventDefault();
+    };
+    win.webContents.on("will-navigate", webOnly);
+    win.webContents.on("will-redirect", webOnly);
     applyRealisticHeaders(win);
     blockHeavyResources(win);
 
@@ -172,8 +194,8 @@ async function loadAndExtract(
       Promise.resolve()
         .then(() =>
           now
-            ? win.webContents.mainFrame.executeJavaScript(js, true)
-            : win.webContents.executeJavaScript(js, true),
+            ? win.webContents.mainFrame.executeJavaScript(js)
+            : win.webContents.executeJavaScript(js),
         )
         .catch(() => null),
       new Promise((r) => setTimeout(() => r(null), 2000)),
@@ -209,7 +231,6 @@ async function loadAndExtract(
          const __sleep = (ms) => new Promise(r => setTimeout(r, ms));
          try { ${pageScript} } catch (e) { return { __error: String(e) }; }
        })()`,
-      true,
     );
   // A late main-frame navigation (Watsons re-navigates once or twice ~1s after
   // the first load) destroys the context mid-script and the promise never

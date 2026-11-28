@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserWindow } from "electron";
+import { pathToFileURL } from "node:url";
+import { app, type BrowserWindow } from "electron";
 
 /** Shared state for the main-window reference and the "products changed" broadcast. */
 
@@ -14,6 +15,15 @@ export function resolveAsset(filename: string): string {
     join(process.resourcesPath ?? "", filename),
   ];
   return candidates.find((p) => existsSync(p)) ?? candidates[0];
+}
+
+export const DEV_URL = "http://localhost:3000";
+
+/** Where the app's own pages live: the dev server, or the packaged `out/` folder. */
+export function appBaseUrl(): string {
+  return app.isPackaged
+    ? pathToFileURL(join(app.getAppPath(), "out") + "/").href
+    : `${DEV_URL}/`;
 }
 
 let mainWindow: BrowserWindow | null = null;
