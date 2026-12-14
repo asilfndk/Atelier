@@ -66,5 +66,8 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "wait-on": "^9.5.1"
+  },
+  "overrides": {
+    "tar": "^8.1.8"
   }
 }
