@@ -1,4 +1,5 @@
-import { fetchJson, fetchText, nextData } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchJson, fetchText, nextData } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of a `__NEXT_DATA__` product that we use */
@@ -17,6 +18,48 @@ interface NikeProduct {
   }[];
 }
 
+/** The subset of a `product_feed/threads/v3` object that we use */
+interface NikeFeedThread {
+  productInfo?: {
+    merchProduct?: { styleColor?: string; status?: string };
+    merchPrice?: { currentPrice?: number; currency?: string };
+    productContent?: { fullTitle?: string };
+    skus?: { nikeSize?: string }[];
+  }[];
+}
+
+/** "M Tall" → "M · Tall" (third dimension in the label) */
+const sizeLabel = (s: string) => s.replace(/\s+(Tall|Short)$/i, " · $1");
+
+/**
+ * Nike deletes the page (HTTP 404) of a style it takes off sale, while the
+ * product feed still lists it as `INACTIVE` (warehouse GTINs may still show
+ * stock, but it cannot be bought). Report that as out of stock so the row keeps
+ * being checked; the page returns if Nike sells it again. `null` when the feed
+ * does not know the style or lists it as active.
+ */
+export function offSaleStock(
+  threads: NikeFeedThread[] | undefined,
+  styleColor: string,
+): ProductStock | null {
+  const info = (threads ?? [])
+    .flatMap((t) => t.productInfo ?? [])
+    .find((i) => i.merchProduct?.styleColor === styleColor);
+  const name = info?.productContent?.fullTitle;
+  if (!name || info.merchProduct?.status === "ACTIVE") return null;
+  return {
+    name,
+    price: info.merchPrice?.currentPrice ?? null,
+    currency: info.merchPrice?.currency ?? "TRY",
+    imageUrl: null,
+    colors: [],
+    sizes: (info.skus ?? []).flatMap((k) =>
+      k.nikeSize ? [{ label: sizeLabel(k.nikeSize), inStock: false }] : [],
+    ),
+    inStock: false,
+  };
+}
+
 interface NikePageProps {
   selectedProduct?: NikeProduct;
   productGroups?: { products?: Record<string, NikeProduct> }[];
@@ -29,15 +72,29 @@ interface NikePageProps {
  * Layer 1 reads the server-rendered `__NEXT_DATA__` (every colorway's sizes,
  * GTINs, price and photo) and the public `available_gtins` API (one request
  * per colorway, in parallel; a GTIN missing from the response is out of
- * stock). `ACTIVE` in the page state only means a listed SKU. Layer 2 falls
- * back to the hydrated size inputs.
+ * stock). `ACTIVE` in the page state only means a listed SKU. A 404 page
+ * is checked against the product feed (`offSaleStock`). Layer 2 falls back to
+ * the hydrated size inputs.
  */
 export async function nikeApi(
   parsed: ParsedProduct,
 ): Promise<ProductStock | null> {
-  const state = nextData(
-    await fetchText(parsed.url, 8000, { Accept: "text/html" }),
-  )?.props?.pageProps as NikePageProps | undefined;
+  let html: string;
+  try {
+    html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
+  } catch (e) {
+    const styleColor = parsed.url.match(
+      /\/([A-Z0-9]{6}-\d{3})(?:[/?#]|$)/,
+    )?.[1];
+    if (!styleColor || !(e instanceof Error) || e.message !== "HTTP 404") {
+      throw e;
+    }
+    const feed = (await fetchJson(
+      `https://api.nike.com/product_feed/threads/v3/?filter=marketplace(TR)&filter=language(tr)&filter=channelId(d9a5bc42-4b9c-4976-858a-f159cf99c647)&filter=productInfo.merchProduct.styleColor(${styleColor})`,
+    )) as { objects?: NikeFeedThread[] };
+    return offSaleStock(feed.objects, styleColor);
+  }
+  const state = nextData(html)?.props?.pageProps as NikePageProps | undefined;
   const selected = state?.selectedProduct;
   const name = selected?.productInfo?.fullTitle;
   if (!state || !selected?.styleColor || !name) return null;
@@ -69,11 +126,7 @@ export async function nikeApi(
         p.statusModifier ?? "",
       );
       const sizes = (p.sizes ?? []).map((s) => ({
-        // "M Tall" → "M · Tall" (third dimension in the label)
-        label: (s.localizedLabel || s.label || "").replace(
-          /\s+(Tall|Short)$/i,
-          " · $1",
-        ),
+        label: sizeLabel(s.localizedLabel || s.label || ""),
         inStock: !soldOut && (s.gtins ?? []).some((g) => available.has(g.gtin)),
       }));
       const img = p.contentImages?.find((i) => i.properties?.squarish?.url)
