@@ -24,6 +24,7 @@ import {
   BERSHKA_PAGE_SCRIPT,
   BOYNER_PAGE_SCRIPT,
   GENERIC_PAGE_SCRIPT,
+  TOMMY_PAGE_SCRIPT,
   GRATIS_PAGE_SCRIPT,
   IKAS_PAGE_SCRIPT,
   LEFTIES_PAGE_SCRIPT,
@@ -166,7 +167,7 @@ const scrapers: Scraper[] = [
   makeScraper({
     brand: "tommy",
     hostname: "tommy.com",
-    script: GENERIC_PAGE_SCRIPT,
+    script: TOMMY_PAGE_SCRIPT,
     // ...erkek-hirka_206739 → 206739; otherwise the slug itself.
     parse: slugCodeParse(/_(\d+)$/),
     api: tommyApi,

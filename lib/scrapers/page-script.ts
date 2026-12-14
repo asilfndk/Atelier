@@ -3,6 +3,7 @@ import { akinonProduct, type AkinonKeys } from "./akinon";
 import { ikasProduct } from "./ikas";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
+import { tommySizes } from "./tommy";
 
 /**
  * Zara-specific: name/price/image from JSON-LD + open the "ADD" panel and read
@@ -970,6 +971,19 @@ const GENERIC_SIZE_BLOCK = `
  */
 export const GENERIC_PAGE_SCRIPT =
   STORE_CORE_SCRIPT + GENERIC_SIZE_BLOCK + "\n  return out;\n";
+
+/** Tommy: the generic script, with sizes from Layer 1's own parser (`data-stock`). */
+export const TOMMY_PAGE_SCRIPT =
+  STORE_CORE_SCRIPT +
+  GENERIC_SIZE_BLOCK +
+  `
+  const tommy = (${tommySizes})(document.documentElement.outerHTML);
+  if (tommy.length) {
+    out.sizes = tommy;
+    out.inStock = tommy.some((s) => s.inStock);
+  }
+  return out;
+`;
 
 /**
  * SneaksUp (Next.js/MUI) block: `__NEXT_DATA__.props.pageProps.product` —

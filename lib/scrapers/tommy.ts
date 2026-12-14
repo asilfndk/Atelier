@@ -1,4 +1,5 @@
-import { fetchText, meta, parseTrPrice } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchText, meta, parseTrPrice } from "./base.ts";
 import type { ParsedProduct, ProductStock } from "./types";
 
 /** `&#199;` → `Ç`, `&amp;` → `&` (og:title is entity-encoded) */
@@ -6,6 +7,26 @@ const decode = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .replace(/&amp;/g, "&");
+
+/**
+ * Sizes from the `data-js="size-item"` anchors; `data-stock` is the per-size
+ * stock count (0 = sold out). Self-contained: `TOMMY_PAGE_SCRIPT` serializes
+ * it so both layers read stock the same way.
+ */
+export function tommySizes(
+  html: string,
+): { label: string; inStock: boolean }[] {
+  const seen = new Set<string>();
+  return [...html.matchAll(/<a\b([^>]*data-js="size-item"[^>]*)>([^<]*)<\/a>/g)]
+    .map((m) => ({
+      label: m[2]
+        .trim()
+        .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+        .replace(/&amp;/g, "&"),
+      inStock: Number(/data-stock="(\d+)"/.exec(m[1])?.[1] ?? 0) > 0,
+    }))
+    .filter((s) => s.label && !seen.has(s.label) && seen.add(s.label));
+}
 
 /**
  * Tommy Hilfiger: https://tr.tommy.com/<slug>_<id>
@@ -22,15 +43,7 @@ export async function tommyApi(
 ): Promise<ProductStock | null> {
   const html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
   const name = meta(html, "og:title");
-  const seen = new Set<string>();
-  const sizes = [
-    ...html.matchAll(/<a\b([^>]*data-js="size-item"[^>]*)>([^<]*)<\/a>/g),
-  ]
-    .map((m) => ({
-      label: decode(m[2].trim()),
-      inStock: Number(/data-stock="(\d+)"/.exec(m[1])?.[1] ?? 0) > 0,
-    }))
-    .filter((s) => s.label && !seen.has(s.label) && seen.add(s.label));
+  const sizes = tommySizes(html);
   if (!name || !sizes.length) return null;
 
   return {
