@@ -54,5 +54,8 @@ next-env.d.ts
 # AI agent instructions (kept local, not published)
 AGENTS.md
 CLAUDE.md
+/REVIEW.md
 .claude
+/docs/superpowers/
+/.archify/
 

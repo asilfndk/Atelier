@@ -1,6 +1,6 @@
 // End-to-end check of scheduler ordering (API rows first), the per-round URL
 // memo, joined rounds and interactive browser-queue priority, on a temp DB.
-// Hits live stores like live-test.ts; run it the same way (see CLAUDE.md).
+// Hits live stores like live-test.ts; run it with `npm run scheduler-test`.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
