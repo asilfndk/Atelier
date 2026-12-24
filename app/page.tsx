@@ -8,6 +8,7 @@ import { ProductResult } from "@/components/ProductResult";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { Watchlist } from "@/components/Watchlist";
 import { getApi, hasApi } from "@/lib/client-api";
+import { httpsUrl } from "@/lib/app-url";
 import { BRAND_LABELS } from "@/lib/brands";
 import { cn } from "@/lib/cn";
 import type {
@@ -152,7 +153,8 @@ export default function Home() {
     setResult(null);
     setSelected(null);
     setRefreshing(false);
-    setCurrentUrl(url);
+    // As it is stored when tracked, so the panel recognizes the tracked row.
+    setCurrentUrl(httpsUrl(url) ?? url);
     try {
       const res = await getApi().checkUrl(url);
       if (selectionToken.current === token) setResult(res);

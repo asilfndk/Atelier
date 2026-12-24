@@ -91,3 +91,16 @@ test("levisProduct falls back to the product stock without sizes", async () => {
   assert.equal(p?.inStock, true);
   assert.equal(await levisProduct(URL_, store("<html></html>")), null);
 });
+
+test("levisProduct stays fast on crafted size rows", async () => {
+  const n = 2000;
+  const evil =
+    "<li " +
+    'data-js="size-item" '.repeat(n) +
+    'data-spec1="1" '.repeat(n) +
+    'data-stock="1" '.repeat(n);
+  const start = performance.now();
+  const p = await levisProduct(URL_, store(page({}) + evil));
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(p?.sizes.length, 2);
+});

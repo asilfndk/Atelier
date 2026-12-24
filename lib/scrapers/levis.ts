@@ -31,15 +31,18 @@ export async function levisProduct(
   const id = html.match(/name="ProductDescriptionId"[^>]*value="(\d+)"/)?.[1];
   if (!name || !id) return null;
 
+  // Two linear steps, the tag and then its attributes: one pattern for both
+  // backtracks for seconds on a few crafted KB, and this runs in the main process.
+  const items = [...html.matchAll(/<li\s([^<>]*)>([^<]*)/g)];
   const rows = (kind: "size" | "drop") =>
-    [
-      ...html.matchAll(
-        new RegExp(
-          `<li[^>]*data-js="${kind}-item"[^>]*data-spec\\d="(\\d+)"[^>]*data-stock="(\\d+)"[^>]*>([^<]*)`,
-          "g",
-        ),
-      ),
-    ].map((m) => ({ spec: m[1], stock: Number(m[2]), label: decode(m[3]) }));
+    items.flatMap(([, attrs, text]) => {
+      if (!attrs.includes(`data-js="${kind}-item"`)) return [];
+      const spec = attrs.match(/data-spec\d="(\d+)"/)?.[1];
+      const stock = attrs.match(/data-stock="(\d+)"/)?.[1];
+      return spec && stock
+        ? [{ spec, stock: Number(stock), label: decode(text) }]
+        : [];
+    });
   const waists = rows("size");
   const lengths = await Promise.all(
     rows("drop").map(async (length) => {

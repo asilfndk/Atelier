@@ -26,7 +26,36 @@ export function resolveImageUrl(
   }
 }
 
-/** fetch + timeout helper (for internal API calls); throws on a non-2xx status */
+/** Well above any product page or API answer; a larger body is an attack or a broken store. */
+export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+/** The response body as text; stops reading and throws once it passes `maxBytes`. */
+export async function readText(
+  res: Response,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    // Counted after decompression, so a gzip bomb is caught too.
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Response is larger than ${maxBytes} bytes`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * fetch + timeout helper (for internal API calls); throws on a non-2xx status
+ * or an oversized body
+ */
 export async function fetchText(
   url: string,
   timeoutMs = 8000,
@@ -37,7 +66,7 @@ export async function fetchText(
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.text();
+  return readText(res);
 }
 
 export const fetchJson = async (

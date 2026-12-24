@@ -12,7 +12,7 @@ import {
   type TrackInput,
 } from "@/lib/repo";
 import type { TrackedProduct } from "@/db/schema";
-import { isAppUrl } from "@/lib/app-url";
+import { httpsUrl, isAppUrl } from "@/lib/app-url";
 import { appBaseUrl, emitProductsChanged } from "./app-state";
 import { setAutoLaunch } from "./autolaunch";
 import { notifyTest } from "./notifications";
@@ -69,12 +69,14 @@ export function registerIpc(): void {
   handle("check-url", async (_e, url: string) => checkUrl(url, true));
 
   handle("track", async (_e, input: TrackInput & { url: string }) => {
-    const scraper = getScraperForUrl(input.url);
+    const url = httpsUrl(input.url);
+    const scraper = url && getScraperForUrl(url);
     if (!scraper) throw new Error("This link isn't supported.");
-    const parsed = scraper.parseUrl(input.url);
+    const parsed = scraper.parseUrl(url);
     if (!parsed) throw new Error("This product link couldn't be read.");
     const product = trackProduct({
       ...input,
+      url,
       brand: parsed.brand,
       productId: parsed.productId,
     });

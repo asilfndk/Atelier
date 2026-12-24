@@ -1,4 +1,5 @@
 import type { Brand } from "@/db/schema";
+import { httpsUrl } from "@/lib/app-url";
 import { resolveImageUrl } from "./base";
 import { scrapeWithBrowser } from "./browser";
 import { normalizeRaw } from "./normalize";
@@ -28,7 +29,10 @@ export interface ScraperConfig {
   ready?: string;
 }
 
-/** Make relative images absolute (the packaged renderer runs on file://) and tag the layer */
+/**
+ * Make relative images absolute (the packaged renderer runs on file://), keep
+ * variant links on https, and tag the layer
+ */
 function finish(
   r: ProductStock,
   base: string,
@@ -37,9 +41,11 @@ function finish(
   return {
     ...r,
     imageUrl: resolveImageUrl(r.imageUrl, base),
-    colorVariants: r.colorVariants?.map((c) =>
-      c.imageUrl ? { ...c, imageUrl: resolveImageUrl(c.imageUrl, base) } : c,
-    ),
+    colorVariants: r.colorVariants?.map((c) => ({
+      ...c,
+      ...(c.imageUrl ? { imageUrl: resolveImageUrl(c.imageUrl, base) } : {}),
+      ...(c.url ? { url: httpsUrl(c.url) ?? undefined } : {}),
+    })),
     source,
   };
 }

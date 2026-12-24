@@ -1,5 +1,5 @@
 import { net } from "electron";
-import { BROWSER_HEADERS } from "./base";
+import { BROWSER_HEADERS, readText } from "./base";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Shopify's /products/<handle>.js response that we use */
@@ -46,7 +46,7 @@ export async function lesbenjaminsApi(
     { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(8000) },
   );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as ShopifyProduct;
+  const data = JSON.parse(await readText(res)) as ShopifyProduct;
   if (!data || !Array.isArray(data.variants) || !data.variants.length) {
     return null;
   }
