@@ -59,3 +59,18 @@ test("akinonProduct keeps list prices without a web basket offer", () => {
     9999,
   );
 });
+
+test("akinonProduct stays fast with many colors", () => {
+  const big = data([]);
+  for (let i = 0; i < 20_000; i++) {
+    big.variants[0].options.push({
+      label: `c${i}`,
+      value: `c${i}`,
+      in_stock: true,
+      product: sku("M"),
+    });
+  }
+  const start = performance.now();
+  akinonProduct(big, URL_, KEYS);
+  assert.ok(performance.now() - start < 2000);
+});

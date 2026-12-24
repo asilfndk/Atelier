@@ -31,20 +31,26 @@ export interface ScraperConfig {
 
 /**
  * Make relative images absolute (the packaged renderer runs on file://), keep
- * variant links on https, and tag the layer
+ * variant links on the store's own https pages ("View on site" opens them), and
+ * tag the layer
  */
 function finish(
   r: ProductStock,
   base: string,
   source: ScrapeResult["source"],
+  handlesHost: (host: string) => boolean,
 ): ScrapeResult {
+  const storeUrl = (url: string) => {
+    const secure = httpsUrl(url);
+    return secure && handlesHost(new URL(secure).hostname) ? secure : undefined;
+  };
   return {
     ...r,
     imageUrl: resolveImageUrl(r.imageUrl, base),
     colorVariants: r.colorVariants?.map((c) => ({
       ...c,
       ...(c.imageUrl ? { imageUrl: resolveImageUrl(c.imageUrl, base) } : {}),
-      ...(c.url ? { url: httpsUrl(c.url) ?? undefined } : {}),
+      ...(c.url ? { url: storeUrl(c.url) } : {}),
     })),
     source,
   };
@@ -99,7 +105,7 @@ export class Scraper {
               `API data does not match the schema: ${v.error.message}`,
             );
           }
-          return finish(v.data, parsed.url, "api");
+          return finish(v.data, parsed.url, "api", (h) => this.handlesHost(h));
         }
       } catch (err) {
         console.warn(
@@ -116,6 +122,7 @@ export class Scraper {
       }),
       parsed.url,
       "browser",
+      (h) => this.handlesHost(h),
     );
   }
 }

@@ -118,3 +118,19 @@ test("levisProduct stays fast on crafted ids and sibling rows", async () => {
   assert.equal(p?.colorVariants, undefined);
   assert.ok(performance.now() - start < 2000);
 });
+
+test("levisProduct refuses endless lengths before requesting them", async () => {
+  const lengths = Array.from({ length: 1000 }, (_, i) =>
+    li("drop", 3, String(i), String(i)),
+  ).join("");
+  const get = store(page({}) + lengths);
+  let requests = 0;
+  await assert.rejects(
+    levisProduct(URL_, (url) => {
+      requests++;
+      return get(url);
+    }),
+    /implausibly long/,
+  );
+  assert.ok(requests <= 2);
+});

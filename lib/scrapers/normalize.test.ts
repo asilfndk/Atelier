@@ -70,3 +70,21 @@ test("normalizeRaw normalizes colorVariants and drops nameless ones", () => {
 test("normalizeRaw throws on an in-page extraction error", () => {
   assert.throws(() => normalizeRaw({ __error: "boom" }), /boom/);
 });
+
+test("normalizeRaw accepts only a currency code", () => {
+  const currency = (v: unknown) =>
+    (normalizeRaw({ currency: v }) as { currency: unknown }).currency;
+  assert.equal(currency("try"), "TRY");
+  assert.equal(currency("TL"), "TRY");
+  assert.equal(currency("₺"), "TRY");
+  assert.equal(currency("Click evil.example now"), null);
+  assert.equal(currency({}), null);
+});
+
+test("normalizeRaw drops an endless image URL", () => {
+  const imageUrl = "data:image/png;base64," + "A".repeat(10_000);
+  assert.equal(
+    (normalizeRaw({ imageUrl }) as { imageUrl: unknown }).imageUrl,
+    null,
+  );
+});

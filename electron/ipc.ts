@@ -132,12 +132,13 @@ export function registerIpc(): void {
   });
 
   handle("open-external", async (_e, url: string) => {
-    // Never hand file:/custom schemes to the OS.
-    const u = new URL(String(url));
-    if (u.protocol !== "http:" && u.protocol !== "https:") {
-      throw new Error("Only http(s) links can be opened.");
+    // Only "View on site" uses this: never hand another site, file: or a custom
+    // scheme to the OS.
+    const secure = httpsUrl(String(url));
+    if (!secure || !getScraperForUrl(secure)) {
+      throw new Error("Only links to a supported store can be opened.");
     }
-    await shell.openExternal(u.toString());
+    await shell.openExternal(new URL(secure).href);
     return { ok: true };
   });
 

@@ -102,23 +102,50 @@ export function pumaProduct(
     };
   }
 
+  // Every color is matched with every size below, so refuse lists no product page has.
+  const options = [...(colorAttr.options ?? []), ...(sizeAttr?.options ?? [])];
+  if (
+    (colorAttr.options?.length ?? 0) > 200 ||
+    (sizeAttr?.options?.length ?? 0) > 200 ||
+    options.some(
+      (o) =>
+        (o.all_products?.length ?? 0) > 1000 ||
+        (o.products?.length ?? 0) > 1000,
+    )
+  ) {
+    throw new Error("Puma variant list is implausibly long");
+  }
+
   // The analytics map keys each color's style code ("090697_01") to its name.
   // ponytail: a color with neither a photo nor an analytics entry gets no URL, so it can't be tracked on its own.
   const analytics = (after("setProduct(") ?? {}) as Record<
     string,
     { items?: { color?: string }[] }
   >;
+  // First entry wins when two codes share a name.
+  const codeByName = new Map(
+    Object.entries(analytics)
+      .map(([code, v]) => [v?.items?.[0]?.color?.toLowerCase(), code] as const)
+      .reverse(),
+  );
+  // Read once per product: every color may list the same ones.
+  const photoCodes = new Map<string, string | null>();
+  const photoCode = (p: string): string | null => {
+    const known = photoCodes.get(p);
+    if (known !== undefined) return known;
+    const m = config.images?.[p]?.[0]?.img?.match(
+      /\/images\/(\d{6})\/(\d{2})\//,
+    );
+    const code = m ? `${m[1]}_${m[2]}` : null;
+    photoCodes.set(p, code);
+    return code;
+  };
   const codeOf = (option: PumaOption): string | undefined => {
     for (const p of option.all_products ?? []) {
-      const m = config.images?.[p]?.[0]?.img?.match(
-        /\/images\/(\d{6})\/(\d{2})\//,
-      );
-      if (m) return `${m[1]}_${m[2]}`;
+      const code = photoCode(p);
+      if (code) return code;
     }
-    const label = (option.label ?? "").toLowerCase();
-    return Object.keys(analytics).find(
-      (code) => analytics[code]?.items?.[0]?.color?.toLowerCase() === label,
-    );
+    return codeByName.get((option.label ?? "").toLowerCase());
   };
 
   // Options with no products belong to other models of the same group.
