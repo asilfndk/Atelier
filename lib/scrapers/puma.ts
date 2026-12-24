@@ -65,11 +65,14 @@ export function pumaProduct(
     sku?: string;
     offers?: { price?: string | number; availability?: string };
   } | null = null;
-  for (const m of html.matchAll(
-    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
-  )) {
+  // Split, not a lazy regex: that one hangs on crafted HTML.
+  for (const block of html
+    .split('<script type="application/ld+json">')
+    .slice(1)) {
+    const end = block.indexOf("</script>");
+    if (end < 0) continue;
     try {
-      const node = JSON.parse(m[1]);
+      const node = JSON.parse(block.slice(0, end));
       if (node?.["@type"] === "Product") ld = node;
     } catch {
       // Not every block is valid JSON; the product block is.

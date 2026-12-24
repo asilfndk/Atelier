@@ -26,3 +26,9 @@ test("tommySizes decodes entities in labels", () => {
     [{ label: "TÜM", inStock: true }],
   );
 });
+
+test("tommySizes stays fast on hostile HTML", { timeout: 5000 }, () => {
+  const start = performance.now();
+  assert.deepEqual(tommySizes('<a data-js="size-item" '.repeat(200_000)), []);
+  assert.ok(performance.now() - start < 2000);
+});

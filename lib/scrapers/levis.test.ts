@@ -91,3 +91,30 @@ test("levisProduct falls back to the product stock without sizes", async () => {
   assert.equal(p?.inStock, true);
   assert.equal(await levisProduct(URL_, store("<html></html>")), null);
 });
+
+test("levisProduct stays fast on crafted size rows", async () => {
+  const n = 2000;
+  const evil =
+    "<li " +
+    'data-js="size-item" '.repeat(n) +
+    'data-spec1="1" '.repeat(n) +
+    'data-stock="1" '.repeat(n);
+  const start = performance.now();
+  const p = await levisProduct(URL_, store(page({}) + evil));
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(p?.sizes.length, 2);
+});
+
+test("levisProduct stays fast on crafted ids and sibling rows", async () => {
+  const start = performance.now();
+  const title = '<meta property="og:title" content="X">';
+  const noId = title + 'name="ProductDescriptionId"'.repeat(100_000);
+  assert.equal(await levisProduct(URL_, store(noId)), null);
+
+  const siblings = "<li" + ' data-id="1" title="a" '.repeat(100_000);
+  const p = await levisProduct(URL_, async (url) =>
+    url.includes("getotherproducts") ? siblings : page({ code: "1" }),
+  );
+  assert.equal(p?.colorVariants, undefined);
+  assert.ok(performance.now() - start < 2000);
+});

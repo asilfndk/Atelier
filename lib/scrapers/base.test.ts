@@ -2,7 +2,13 @@
 // value imports, so only leaf files are testable. Add a bundler step when others need tests.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { meta, nextData, parseTrPrice, resolveImageUrl } from "./base.ts";
+import {
+  meta,
+  nextData,
+  parseTrPrice,
+  readText,
+  resolveImageUrl,
+} from "./base.ts";
 
 test("parseTrPrice reads tr-TR numbers", () => {
   const cases: [unknown, number | null][] = [
@@ -46,4 +52,51 @@ test("nextData parses __NEXT_DATA__ and is null when absent", () => {
     '<script id="__NEXT_DATA__" type="application/json">{"a":1}</script>';
   assert.deepEqual(nextData(html), { a: 1 });
   assert.equal(nextData("<html></html>"), null);
+});
+
+test("readText decodes a split body and stops at the size limit", async () => {
+  // Chunks of one byte split every multi-byte character.
+  const body = (bytes: Uint8Array, onCancel = () => {}) => {
+    let i = 0;
+    return new Response(
+      new ReadableStream({
+        pull(c) {
+          if (i < bytes.length) c.enqueue(bytes.slice(i, ++i));
+          else c.close();
+        },
+        cancel: onCancel,
+      }),
+    );
+  };
+  const text = "çok şık ₺";
+  const bytes = new TextEncoder().encode(text);
+  assert.equal(await readText(body(bytes), bytes.length), text);
+  assert.equal(await readText(new Response(null)), "");
+
+  let cancelled = false;
+  await assert.rejects(
+    readText(
+      body(bytes, () => (cancelled = true)),
+      bytes.length - 1,
+    ),
+    /larger than/,
+  );
+  assert.equal(cancelled, true);
+});
+
+test("meta reads the tag's own content, in any later position", () => {
+  const html =
+    '<meta name="price"><meta charset="utf-8" name="price" id="x" content="a > b">';
+  assert.equal(meta(html, "price"), "a > b");
+  assert.equal(meta('<meta name="price" content="">', "price"), "");
+});
+
+test("meta and nextData stay fast on hostile HTML", { timeout: 5000 }, () => {
+  const start = performance.now();
+  assert.equal(
+    meta('<meta name="og:title" '.repeat(200_000), "og:title"),
+    null,
+  );
+  assert.equal(nextData('<script id="__NEXT_DATA__">'.repeat(200_000)), null);
+  assert.ok(performance.now() - start < 2000);
 });

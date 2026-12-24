@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAppUrl, isWebUrl } from "./app-url.ts";
+import { httpsUrl, isAppUrl, isWebUrl } from "./app-url.ts";
 
 test("isAppUrl accepts only the app's own pages", () => {
   const file =
@@ -32,4 +32,16 @@ test("isWebUrl allows only http(s)", () => {
   assert.equal(isWebUrl("zoommtg://join"), false);
   assert.equal(isWebUrl("javascript:alert(1)"), false);
   assert.equal(isWebUrl("garbage"), false);
+});
+
+test("httpsUrl upgrades http, keeps https as written and rejects the rest", () => {
+  const cases: [string, string | null][] = [
+    ["http://www.zara.com/tr/a.html?x=1", "https://www.zara.com/tr/a.html?x=1"],
+    ["HTTP://www.zara.com:80/a", "https://www.zara.com/a"],
+    ["https://shop.mango.com/tr/kadın", "https://shop.mango.com/tr/kadın"],
+    ["file:///etc/passwd", null],
+    ["ftp://www.zara.com/a", null],
+    ["www.zara.com/a", null],
+  ];
+  for (const [url, want] of cases) assert.equal(httpsUrl(url), want, url);
 });

@@ -26,7 +26,36 @@ export function resolveImageUrl(
   }
 }
 
-/** fetch + timeout helper (for internal API calls); throws on a non-2xx status */
+/** Well above any product page or API answer; a larger body is an attack or a broken store. */
+export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+/** The response body as text; stops reading and throws once it passes `maxBytes`. */
+export async function readText(
+  res: Response,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    // Counted after decompression, so a gzip bomb is caught too.
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Response is larger than ${maxBytes} bytes`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * fetch + timeout helper (for internal API calls); throws on a non-2xx status
+ * or an oversized body
+ */
 export async function fetchText(
   url: string,
   timeoutMs = 8000,
@@ -37,31 +66,39 @@ export async function fetchText(
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.text();
+  return readText(res);
 }
 
 export const fetchJson = async (
   ...args: Parameters<typeof fetchText>
 ): Promise<unknown> => JSON.parse(await fetchText(...args)) as unknown;
 
+// Store HTML is untrusted and parsed in the main process: scan it with indexOf or
+// split. A regex that can restart at every tag takes minutes on a crafted page.
+
 /** The parsed `__NEXT_DATA__` script of a Next.js page (null when absent) */
 export function nextData(html: string) {
-  const json = html.match(
-    /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/,
-  )?.[1];
-  return json ? JSON.parse(json) : null;
+  const tag = html.indexOf('<script id="__NEXT_DATA__"');
+  const start = tag < 0 ? -1 : html.indexOf(">", tag);
+  const end = start < 0 ? -1 : html.indexOf("</script>", start);
+  return end < 0 ? null : JSON.parse(html.slice(start + 1, end));
 }
 
 /** A `<meta property|itemprop|name="key" content="…">` value (null when absent) */
 export function meta(html: string, key: string): string | null {
   const k = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return (
-    html.match(
-      new RegExp(
-        `<meta[^>]*(?:property|itemprop|name)="${k}"[^>]*content="([^"]*)"`,
-      ),
-    )?.[1] ?? null
-  );
+  const attr = new RegExp(`(?:property|itemprop|name)="${k}"`);
+  const open = 'content="';
+  for (const tag of html.split("<meta").slice(1)) {
+    const at = tag.split(">", 1)[0].search(attr);
+    if (at < 0) continue;
+    const content = tag.indexOf(open, at);
+    // A ">" before the attribute means it belongs to a later tag.
+    if (content < 0 || tag.slice(at, content).includes(">")) continue;
+    const end = tag.indexOf('"', content + open.length);
+    if (end >= 0) return tag.slice(content + open.length, end);
+  }
+  return null;
 }
 
 /** tr-TR price: "6.159,00" = 6159 (dot = thousands, comma = decimal); port of page-script's parseTRNumber */

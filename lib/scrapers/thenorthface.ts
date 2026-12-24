@@ -1,4 +1,5 @@
-import { fetchText } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchText } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The Insider analytics object every product page sets inline */
@@ -31,10 +32,19 @@ interface SiblingColor {
 
 /** The JSON assigned inline to `name`; each assignment ends its line */
 function inlineJson(html: string, name: string): unknown {
-  const json = html.match(
-    new RegExp(`${name.replace(/\./g, "\\.")} = ([[{].*[\\]}]);\\s*$`, "m"),
-  )?.[1];
-  return json ? JSON.parse(json) : null;
+  const marker = `${name} = `;
+  // Line by line, not one regex: that one hangs on crafted HTML.
+  for (let at = html.indexOf(marker); at >= 0;) {
+    const eol = html.indexOf("\n", at);
+    const line = html
+      .slice(at + marker.length, eol < 0 ? undefined : eol)
+      .trimEnd();
+    if (/^[[{]/.test(line) && /[\]}];$/.test(line.slice(-2))) {
+      return JSON.parse(line.slice(0, -1));
+    }
+    at = eol < 0 ? -1 : html.indexOf(marker, eol);
+  }
+  return null;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { akinonProduct, type AkinonKeys } from "./akinon";
+import { httpsUrl } from "@/lib/app-url";
 import { fetchJson, fetchText, nextData } from "./base";
 import { boynerApi } from "./boyner";
 import { gratisApi } from "./gratis";
@@ -367,9 +368,10 @@ const scrapers: Scraper[] = [
   }),
 ];
 
-/** Return the scraper that can handle the URL (null if none) */
+/** Return the scraper that can handle the http(s) URL (null if none) */
 export function getScraperForUrl(url: string): Scraper | null {
-  const host = URL.parse(url)?.hostname;
+  const secure = httpsUrl(url);
+  const host = secure && new URL(secure).hostname;
   return (host && scrapers.find((s) => s.handlesHost(host))) || null;
 }
 
@@ -377,24 +379,27 @@ export function getScraperForUrl(url: string): Scraper | null {
 const inflight = new Map<string, Promise<ScrapeResult>>();
 
 /**
- * Check a URL. Throws a meaningful error when unsupported.
+ * Check a URL, always over https. Throws a meaningful error when unsupported.
  * Concurrent calls for the same URL share one scrape.
  */
 export async function checkUrl(
   url: string,
   interactive = false,
 ): Promise<ScrapeResult> {
+  const secure = httpsUrl(url);
   const scraper = getScraperForUrl(url);
-  if (!scraper) {
+  if (!secure || !scraper) {
     throw new Error(
       "This link isn't supported. Paste a product link from one of the supported stores.",
     );
   }
-  let p = inflight.get(url);
+  let p = inflight.get(secure);
   // ponytail: a caller that joins an in-flight background check keeps that check's queue position
   if (!p) {
-    p = scraper.check(url, interactive).finally(() => inflight.delete(url));
-    inflight.set(url, p);
+    p = scraper
+      .check(secure, interactive)
+      .finally(() => inflight.delete(secure));
+    inflight.set(secure, p);
   }
   return p;
 }

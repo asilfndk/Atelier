@@ -1,4 +1,5 @@
-import { fetchText, nextData } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchText, nextData } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of a `__NEXT_DATA__` product that we use */
@@ -63,7 +64,9 @@ export async function sneaksupApi(
     const names = named.map((r) => r.specValueName);
     let labels = named.map((r) => {
       if (count(names, r.specValueName) < 2) return String(r.specValueName);
-      const m = /^.*-(\d{3})-[a-z0-9-]*-p-\d+$/i.exec(r.slug || "");
+      // Longer slugs aren't real, and the pattern is quadratic in their length.
+      const slug = r.slug && r.slug.length <= 300 ? r.slug : "";
+      const m = /^.*-(\d{3})-[a-z0-9-]*-p-\d+$/i.exec(slug);
       return `${r.specValueName} (${m ? m[1] : r.variantId})`;
     });
     labels = labels.map((l, i) =>
