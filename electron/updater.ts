@@ -184,6 +184,14 @@ export async function downloadUpdate(): Promise<UpdateState> {
 
   setState({ status: "downloading", percent: 0 });
   try {
+    // Without a checksum the update can't be verified, so it is not even downloaded.
+    const expected = await expectedSha512(release, asset.name);
+    if (!expected) {
+      throw new Error(
+        "The update couldn't be verified: its checksum is unavailable. Please try again later.",
+      );
+    }
+
     const res = await fetch(asset.browser_download_url, {
       headers: { "User-Agent": "atelier-app" },
     });
@@ -216,20 +224,10 @@ export async function downloadUpdate(): Promise<UpdateState> {
     );
 
     // Integrity: compare against latest-mac.yml's sha512 before installing.
-    const expected = await expectedSha512(release, asset.name);
-    if (expected) {
-      const actual = await fileSha512(dmgPath);
-      if (actual !== expected) {
-        await rm(dmgPath, { force: true });
-        throw new Error(
-          "The downloaded update failed its integrity check (sha512 mismatch).",
-        );
-      }
-    } else {
-      console.warn(
-        "[updater] no sha512 found for",
-        asset.name,
-        "— installing unverified",
+    if ((await fileSha512(dmgPath)) !== expected) {
+      await rm(dmgPath, { force: true });
+      throw new Error(
+        "The downloaded update failed its integrity check (sha512 mismatch).",
       );
     }
 

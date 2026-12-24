@@ -118,3 +118,18 @@ test("pumaProduct stays fast on hostile HTML", { timeout: 5000 }, () => {
   assert.equal(pumaProduct(html, URL_), null);
   assert.ok(performance.now() - start < 2000);
 });
+
+test("pumaProduct refuses a color x size list no product has", () => {
+  const many = Array.from({ length: 5000 }, (_, i) => ({
+    label: String(i),
+    all_products: ["1"],
+  }));
+  const config = {
+    ...CONFIG,
+    attributes: {
+      "93": { code: "color", options: many },
+      "141": { code: "size", options: many },
+    },
+  };
+  assert.throws(() => pumaProduct(page(config), URL_), /implausibly long/);
+});

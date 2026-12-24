@@ -29,7 +29,7 @@ interface NikeFeedThread {
 }
 
 /** "M Tall" → "M · Tall" (third dimension in the label) */
-const sizeLabel = (s: string) => s.replace(/\s+(Tall|Short)$/i, " · $1");
+const sizeLabel = (s: string) => s.replace(/(?<!\s)\s+(Tall|Short)$/i, " · $1");
 
 /**
  * Nike deletes the page (HTTP 404) of a style it takes off sale, while the

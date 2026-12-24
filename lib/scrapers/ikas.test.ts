@@ -336,3 +336,52 @@ test("ikasProduct is self-contained, so it can run as a page script", () => {
   )() as typeof ikasProduct;
   assert.deepEqual(inPage(colored, URL_), ikasProduct(colored, URL_));
 });
+
+test("ikasProduct lists a repeated color or own sibling once", () => {
+  const repeated = page({
+    variantTypes: [
+      {
+        variantType: {
+          ...COLOR,
+          values: Array.from({ length: 5000 }, () => COLOR.values[0]),
+        },
+      },
+      { variantType: SIZE },
+    ],
+    variants: [variant("Siyah", "XS", 1), variant("Siyah", "M", 0)],
+  });
+  const r = ikasProduct(repeated, URL_);
+  assert.deepEqual(r.colors, ["Siyah"]);
+  assert.equal(r.colorVariants?.[0].sizes?.length, 2);
+
+  const own = {
+    productId: "p1",
+    href: "/tisort",
+    groupValues: [{ value: "Siyah" }],
+  };
+  const siblings = page({
+    id: "p1",
+    variantTypes: [{ variantType: SIZE }],
+    variants: [variant(null, "XS", 1)],
+    productGroupItems: [
+      own,
+      own,
+      { ...own, productId: "p2", href: "/tisort-2" },
+    ],
+  });
+  assert.equal(ikasProduct(siblings, URL_).colorVariants?.length, 2);
+});
+
+test("ikasProduct stays fast with many colors and rows", () => {
+  const values = Array.from({ length: 10_000 }, (_, i) => ({
+    id: `i${i}`,
+    name: `c${i}`,
+  }));
+  const big = page({
+    variantTypes: [{ variantType: { ...COLOR, values } }],
+    variants: values.map((v) => variant(v.name, null, 1)),
+  });
+  const start = performance.now();
+  assert.equal(ikasProduct(big, URL_).colors.length, 10_000);
+  assert.ok(performance.now() - start < 2000);
+});

@@ -1,4 +1,5 @@
-import { fetchText, meta, nextData } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchText, meta, nextData } from "./base.ts";
 import type { ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Ikas's `pageSpecificData` that we use */
@@ -36,8 +37,12 @@ export async function wunderApi(
   if (!d?.name || d.variantTypes?.length !== 1) return null;
 
   const variants = d.variants ?? [];
+  // The first variant of each size, as the page lists them.
+  const bySize = new Map(
+    variants.map((v) => [v.variantValues?.[0]?.id, v] as const).reverse(),
+  );
   const sizes = (d.variantTypes[0].variantType?.values ?? []).map((val) => {
-    const v = variants.find((x) => x.variantValues?.[0]?.id === val.id);
+    const v = bySize.get(val.id);
     return {
       label: String(val.name ?? "").trim(),
       inStock: !!v && v.isActive !== false && Number(v.stock) > 0,

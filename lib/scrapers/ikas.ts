@@ -114,9 +114,20 @@ export function ikasProduct(data: unknown, pageUrl: string): ProductStock {
     return prices.length ? Math.min(...prices) : null;
   };
 
-  const colorValues = (colorType?.values ?? []).filter((c) =>
-    variants.some((v) => colorOf(v) === c.name),
+  // One pass over the rows, and each color once: the lists come from the store,
+  // and a repeated color would repeat all of its sizes.
+  const rowsByColor = new Map<string | undefined, IkasVariant[]>();
+  for (const v of colorType ? variants : []) {
+    const name = colorOf(v);
+    const rows = rowsByColor.get(name);
+    if (rows) rows.push(v);
+    else rowsByColor.set(name, [v]);
+  }
+  const seen = new Set<string | undefined>();
+  const colorValues = (colorType?.values ?? []).filter(
+    (c) => rowsByColor.has(c.name) && !seen.has(c.name) && seen.add(c.name),
   );
+  const preselected = new Set(product.selectedVariantValues?.map((s) => s.id));
   const colorKey = slug(colorType?.name ?? "");
   const url = new URL(pageUrl);
   const requested =
@@ -125,9 +136,7 @@ export function ikasProduct(data: unknown, pageUrl: string): ProductStock {
   const selected = requested
     ? colorValues.find((c) => slug(c.name ?? "") === slug(requested))
     : (colorValues.find((c) => linked && c.name === colorOf(linked)) ??
-      colorValues.find((c) =>
-        product.selectedVariantValues?.some((s) => s.id === c.id),
-      ) ??
+      colorValues.find((c) => preselected.has(c.id)) ??
       colorValues[0]);
   if (requested && !selected) {
     throw new Error("ikas requested color is missing");
@@ -137,7 +146,7 @@ export function ikasProduct(data: unknown, pageUrl: string): ProductStock {
   const colorVariants: ColorVariant[] = colorValues
     .sort((a, b) => Number(b === selected) - Number(a === selected))
     .map((c) => {
-      const rows = variants.filter((v) => colorOf(v) === c.name);
+      const rows = rowsByColor.get(c.name) ?? [];
       return {
         color: c.name ?? "",
         // The store applies ?renk= only with every variant type in the URL, so a
@@ -154,12 +163,16 @@ export function ikasProduct(data: unknown, pageUrl: string): ProductStock {
   // Colors sold as sibling products. Only this page's data is known: a sibling
   // has no imageUrl, so the UI fetches its photo, sizes and price from its url.
   if (!colorType) {
+    let ownListed = false;
     const siblings = (product.productGroupItems ?? []).flatMap(
       (item): ColorVariant[] => {
         const color = item.groupValues?.[0]?.value;
         if (!color || !item.href?.startsWith("/")) return [];
         const itemUrl = `${url.origin}${item.href}`;
-        return item.productId === product.id
+        const own = item.productId === product.id;
+        if (own && ownListed) return [];
+        ownListed ||= own;
+        return own
           ? [
               {
                 color,
@@ -179,9 +192,7 @@ export function ikasProduct(data: unknown, pageUrl: string): ProductStock {
     );
   }
 
-  const active = selected
-    ? variants.filter((v) => colorOf(v) === selected.name)
-    : variants;
+  const active = selected ? (rowsByColor.get(selected.name) ?? []) : variants;
   return {
     name: product.name.trim(),
     price: lowestPrice(active),

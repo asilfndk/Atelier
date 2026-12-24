@@ -1,6 +1,7 @@
 import cron, { type ScheduledTask } from "node-cron";
 import { checkUrl, getScraperForUrl } from "@/lib/scrapers";
 import { getSettings, listProducts, recordCheck } from "@/lib/repo";
+import { judgePrice, validPrice } from "@/lib/price-drop";
 import type { ScrapeResult } from "@/lib/scrapers";
 import type { Settings, TrackedProduct } from "@/db/schema";
 import { emitProductsChanged } from "./app-state";
@@ -9,6 +10,8 @@ import { notifyPriceDrop, notifyRestock } from "./notifications";
 const DEFAULT_CRON = "*/15 * * * *";
 let task: ScheduledTask | null = null;
 let current: Promise<void> | null = null;
+/** Products whose last price was too low to believe; the next check settles it. */
+const suspicious = new Set<number>();
 
 /** The scraped size row matching the product's target size (case-insensitive). */
 function targetSizeOf(p: TrackedProduct, res: ScrapeResult) {
@@ -68,20 +71,19 @@ async function checkOne(
 
   // If the target size has its own price (e.g. Sephora ml variants) track that;
   // otherwise the product-wide price.
-  const effPrice = targetSizeOf(p, res)?.price ?? res.price;
+  const effPrice = validPrice(targetSizeOf(p, res)?.price ?? res.price);
   let lowestPrice: number | undefined;
 
   // Price drop: baseline = lowest price ever seen (gradual drops are not missed).
   // If the price later rises and then falls to a level still above the lowest,
   // no notification is sent — deliberate design.
   if (effPrice != null) {
-    const baseline = p.lowestPrice ?? p.lastPrice; // backfill on first check for old records
-    if (
-      s.notifyPrice &&
-      p.trackPrice &&
-      baseline != null &&
-      effPrice < baseline
-    ) {
+    // lastPrice: backfill on first check for old records
+    const baseline = validPrice(p.lowestPrice) ?? validPrice(p.lastPrice);
+    const verdict = judgePrice(effPrice, baseline, suspicious.has(p.id));
+    if (verdict.suspicious) suspicious.add(p.id);
+    else suspicious.delete(p.id);
+    if (s.notifyPrice && p.trackPrice && baseline != null && verdict.drop) {
       notifyPriceDrop(
         p.name ?? "Your item",
         p.id,
@@ -91,7 +93,7 @@ async function checkOne(
       );
     }
     // Baseline maintenance is independent of notification switches — keep it always correct.
-    if (baseline == null || effPrice < baseline) lowestPrice = effPrice;
+    lowestPrice = verdict.lowest;
   }
 
   recordCheck(p.id, {

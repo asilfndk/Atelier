@@ -116,8 +116,12 @@ export function akinonProduct(
   const colorName = (c: AkinonOption) =>
     (keys.colorName && c.product?.attributes?.[keys.colorName]) ||
     (c.label ?? "");
+  const nameCounts = new Map<string, number>();
+  for (const c of colorOptions) {
+    nameCounts.set(colorName(c), (nameCounts.get(colorName(c)) ?? 0) + 1);
+  }
   const colorLabel = (c: AkinonOption) =>
-    colorOptions.filter((o) => colorName(o) === colorName(c)).length > 1
+    (nameCounts.get(colorName(c)) ?? 0) > 1
       ? `${colorName(c)} (${c.value})`
       : colorName(c);
   // Requested color first: canonical paths may differ from the incoming slug.
@@ -139,7 +143,8 @@ export function akinonProduct(
       ...(c.in_stock === true || !sizeOptions.length
         ? { inStock: c.in_stock === true }
         : {}),
-      ...(c.value === selectedColor ? { imageUrl, sizes } : {}),
+      // Once, even if the store repeats the color.
+      ...(c === selectedOption ? { imageUrl, sizes } : {}),
     };
   });
 

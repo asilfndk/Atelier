@@ -1,5 +1,24 @@
 import { parseTrPrice } from "./base.ts";
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  "₺": "TRY",
+  TL: "TRY",
+  $: "USD",
+  "€": "EUR",
+  "£": "GBP",
+};
+
+/** ISO 4217 code, or null: the value ends up in notifications, so no free text. */
+function toCurrency(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim().toUpperCase() : "";
+  const code = CURRENCY_SYMBOLS[s] ?? s;
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+/** Longer image URLs (inline `data:` photos) are useless to the renderer. */
+const toImageUrl = (v: unknown): string | null =>
+  v && String(v).length <= 4096 ? String(v) : null;
+
 /** Normalizes raw scraper data (both layers) into ProductStock */
 export function normalizeRaw(raw: unknown): unknown {
   if (raw && typeof raw === "object" && "__error" in raw) {
@@ -35,7 +54,7 @@ export function normalizeRaw(raw: unknown): unknown {
           return {
             color: String(vo.color ?? ""),
             url: vo.url ? String(vo.url) : null,
-            imageUrl: vo.imageUrl ? String(vo.imageUrl) : null,
+            imageUrl: toImageUrl(vo.imageUrl),
             ...(vSizes.length ? { sizes: vSizes } : {}),
             ...(price != null ? { price } : {}),
             ...(typeof vo.inStock === "boolean" ? { inStock: vo.inStock } : {}),
@@ -46,8 +65,8 @@ export function normalizeRaw(raw: unknown): unknown {
   return {
     name: String(r.name ?? "Untitled item"),
     price: toNumber(r.price),
-    currency: r.currency ? String(r.currency) : null,
-    imageUrl: r.imageUrl ? String(r.imageUrl) : null,
+    currency: toCurrency(r.currency),
+    imageUrl: toImageUrl(r.imageUrl),
     colors,
     sizes,
     inStock:

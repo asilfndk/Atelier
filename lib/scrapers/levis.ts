@@ -50,8 +50,13 @@ export async function levisProduct(
         : [];
     });
   const waists = rows("size");
+  const drops = rows("drop");
+  // Every length costs a request and multiplies the waists; real jeans have about 20 x 8.
+  if (waists.length > 200 || drops.length > 50) {
+    throw new Error("Levis size list is implausibly long");
+  }
   const lengths = await Promise.all(
-    rows("drop").map(async (length) => {
+    drops.map(async (length) => {
       const json = JSON.parse(
         await get(
           `${origin}/lookup/getstockcountbysecondspecid?productDescriptionId=${id}&secondSpecId=${length.spec}`,
@@ -114,10 +119,12 @@ export async function levisProduct(
     siblings.unshift({ id, color: color || name, href: pageUrl });
   }
   // Colorways can share a title: add the product id, the same on every color's page.
+  const colorCounts = new Map<string, number>();
+  for (const s of siblings) {
+    colorCounts.set(s.color, (colorCounts.get(s.color) ?? 0) + 1);
+  }
   const label = (s: (typeof siblings)[number]) =>
-    siblings.filter((o) => o.color === s.color).length > 1
-      ? `${s.color} (${s.id})`
-      : s.color;
+    (colorCounts.get(s.color) ?? 0) > 1 ? `${s.color} (${s.id})` : s.color;
   // Other colors carry no sizes, so no imageUrl: the panel lazily checks their URL.
   const colorVariants: ColorVariant[] = siblings
     .sort((a, b) => Number(b.id === id) - Number(a.id === id))

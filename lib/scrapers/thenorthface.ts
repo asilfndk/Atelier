@@ -88,9 +88,12 @@ export async function thenorthfaceApi(
         (a) => a.SpecificationAttributeName === "Renk",
       )?.ValueRaw ?? ""
     ).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
-  const names = [p.color ?? "", ...siblings.map(siblingName)];
+  const nameCounts = new Map<string, number>();
+  for (const n of [p.color ?? "", ...siblings.map(siblingName)]) {
+    nameCounts.set(n, (nameCounts.get(n) ?? 0) + 1);
+  }
   const label = (name: string, sku?: string) =>
-    !name || names.filter((n) => n === name).length > 1
+    !name || (nameCounts.get(name) ?? 0) > 1
       ? [name, code(sku)].filter(Boolean).join(" ")
       : name;
   const inStock = sizes.length

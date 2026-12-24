@@ -14,6 +14,12 @@ import { productStockSchema, type ProductStock } from "./types";
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
+/** Where a page script leaves its JSON result, and the world that reads it. */
+const RESULT_ATTR = "data-atelier-result";
+const ISOLATED_WORLD = 1000;
+/** A large product (500 variants) stays well below this. */
+const MAX_RESULT_CHARS = 2 * 1024 * 1024;
+
 // Simple concurrency limit so we do not open many windows at once and strain memory/the brand.
 const MAX_CONCURRENT = 2;
 let active = 0;
@@ -75,6 +81,8 @@ function lockDownSession(ses: import("electron").Session): void {
   lockedSessions.add(ses);
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
+  // No page may start a download: it would open a Save dialog out of nowhere.
+  ses.on("will-download", (e) => e.preventDefault());
 }
 
 /** Realistic browser headers to get past Akamai bot protection (once per session). */
@@ -103,6 +111,8 @@ export async function scrapeWithBrowser(
   // (P&B/Lefties) alone may spend ~10s discovering endpoints.
   timeoutMs = 35000,
 ): Promise<ProductStock> {
+  // loadURL is not covered by the navigation guards below: never open file: and the like.
+  if (!isWebUrl(url)) throw new Error("Only http(s) pages can be checked.");
   const { BrowserWindow } = loadElectron();
 
   await acquire(opts.interactive);
@@ -133,6 +143,12 @@ export async function scrapeWithBrowser(
     };
     win.webContents.on("will-navigate", webOnly);
     win.webContents.on("will-redirect", webOnly);
+    // Without this, Electron offers the first certificate of the user's keychain
+    // to any site that asks. Null continues without one.
+    win.webContents.on("select-client-certificate", (e, _url, _list, cb) => {
+      e.preventDefault();
+      (cb as unknown as (certificate: null) => void)(null);
+    });
     applyRealisticHeaders(win);
     blockHeavyResources(win);
 
@@ -219,19 +235,40 @@ async function loadAndExtract(
   // pay the full 3s.
   for (let i = 0; i < 10; i++) {
     const isReady = await probe(
-      ready ?? `!!document.querySelector('script[type="application/ld+json"]')`,
+      `!!(${ready ?? `document.querySelector('script[type="application/ld+json"]')`})`,
     );
     if (isReady) break;
     await new Promise((r) => setTimeout(r, 300));
   }
   // async wrapper: brand scripts may await to open the size panel.
-  const run = () =>
-    win.webContents.executeJavaScript(
+  // The result is not returned from the page's own world, which can replace any
+  // builtin and hand the main process an endless value. It is left in the DOM as
+  // JSON, and an isolated world, with builtins the page can't touch, measures it first.
+  const run = async (): Promise<unknown> => {
+    await win.webContents.executeJavaScript(
       `(async function(){
          const __sleep = (ms) => new Promise(r => setTimeout(r, ms));
-         try { ${pageScript} } catch (e) { return { __error: String(e) }; }
+         const __result = await (async function(){
+           try { ${pageScript} } catch (e) { return { __error: String(e) }; }
+         })();
+         document.documentElement.setAttribute(${JSON.stringify(RESULT_ATTR)}, JSON.stringify(__result) ?? "null");
+         return true;
        })()`,
     );
+    const json: unknown =
+      await win.webContents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [
+        {
+          code: `(() => {
+            const s = document.documentElement.getAttribute(${JSON.stringify(RESULT_ATTR)});
+            return s === null || s.length > ${MAX_RESULT_CHARS} ? null : s;
+          })()`,
+        },
+      ]);
+    if (typeof json !== "string") {
+      throw new Error("The page returned no data or too much of it.");
+    }
+    return JSON.parse(json);
+  };
   // A late main-frame navigation (Watsons re-navigates once or twice ~1s after
   // the first load) destroys the context mid-script and the promise never
   // settles — re-run on each new document; withTimeout bounds the loop.
