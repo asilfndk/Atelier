@@ -17,13 +17,25 @@ export function tommySizes(
   html: string,
 ): { label: string; inStock: boolean }[] {
   const seen = new Set<string>();
-  return [...html.matchAll(/<a\b([^>]*data-js="size-item"[^>]*)>([^<]*)<\/a>/g)]
-    .map((m) => ({
-      label: m[2]
+  return html
+    .split(/<a\b/)
+    .slice(1)
+    .flatMap((tag) => {
+      // Split, not one regex over the page: that one hangs on crafted HTML.
+      const end = tag.indexOf(">");
+      const close = tag.indexOf("<", end);
+      const attrs = tag.slice(0, Math.max(end, 0));
+      return attrs.includes('data-js="size-item"') &&
+        tag.startsWith("</a>", close)
+        ? [{ attrs, text: tag.slice(end + 1, close) }]
+        : [];
+    })
+    .map(({ attrs, text }) => ({
+      label: text
         .trim()
         .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
         .replace(/&amp;/g, "&"),
-      inStock: Number(/data-stock="(\d+)"/.exec(m[1])?.[1] ?? 0) > 0,
+      inStock: Number(/data-stock="(\d+)"/.exec(attrs)?.[1] ?? 0) > 0,
     }))
     .filter((s) => s.label && !seen.has(s.label) && seen.add(s.label));
 }

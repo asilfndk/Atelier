@@ -73,24 +73,32 @@ export const fetchJson = async (
   ...args: Parameters<typeof fetchText>
 ): Promise<unknown> => JSON.parse(await fetchText(...args)) as unknown;
 
+// Store HTML is untrusted and parsed in the main process: scan it with indexOf or
+// split. A regex that can restart at every tag takes minutes on a crafted page.
+
 /** The parsed `__NEXT_DATA__` script of a Next.js page (null when absent) */
 export function nextData(html: string) {
-  const json = html.match(
-    /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/,
-  )?.[1];
-  return json ? JSON.parse(json) : null;
+  const tag = html.indexOf('<script id="__NEXT_DATA__"');
+  const start = tag < 0 ? -1 : html.indexOf(">", tag);
+  const end = start < 0 ? -1 : html.indexOf("</script>", start);
+  return end < 0 ? null : JSON.parse(html.slice(start + 1, end));
 }
 
 /** A `<meta property|itemprop|name="key" content="…">` value (null when absent) */
 export function meta(html: string, key: string): string | null {
   const k = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return (
-    html.match(
-      new RegExp(
-        `<meta[^>]*(?:property|itemprop|name)="${k}"[^>]*content="([^"]*)"`,
-      ),
-    )?.[1] ?? null
-  );
+  const attr = new RegExp(`(?:property|itemprop|name)="${k}"`);
+  const open = 'content="';
+  for (const tag of html.split("<meta").slice(1)) {
+    const at = tag.split(">", 1)[0].search(attr);
+    if (at < 0) continue;
+    const content = tag.indexOf(open, at);
+    // A ">" before the attribute means it belongs to a later tag.
+    if (content < 0 || tag.slice(at, content).includes(">")) continue;
+    const end = tag.indexOf('"', content + open.length);
+    if (end >= 0) return tag.slice(content + open.length, end);
+  }
+  return null;
 }
 
 /** tr-TR price: "6.159,00" = 6159 (dot = thousands, comma = decimal); port of page-script's parseTRNumber */

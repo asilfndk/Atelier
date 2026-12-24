@@ -83,3 +83,20 @@ test("readText decodes a split body and stops at the size limit", async () => {
   );
   assert.equal(cancelled, true);
 });
+
+test("meta reads the tag's own content, in any later position", () => {
+  const html =
+    '<meta name="price"><meta charset="utf-8" name="price" id="x" content="a > b">';
+  assert.equal(meta(html, "price"), "a > b");
+  assert.equal(meta('<meta name="price" content="">', "price"), "");
+});
+
+test("meta and nextData stay fast on hostile HTML", { timeout: 5000 }, () => {
+  const start = performance.now();
+  assert.equal(
+    meta('<meta name="og:title" '.repeat(200_000), "og:title"),
+    null,
+  );
+  assert.equal(nextData('<script id="__NEXT_DATA__">'.repeat(200_000)), null);
+  assert.ok(performance.now() - start < 2000);
+});

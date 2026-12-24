@@ -28,7 +28,13 @@ export async function levisProduct(
   const meta = (key: string) =>
     decode(html.match(new RegExp(`property="${key}" content="([^"]*)"`))?.[1]);
   const name = meta("og:title");
-  const id = html.match(/name="ProductDescriptionId"[^>]*value="(\d+)"/)?.[1];
+  // Split into tags first, then match from each tag's start: one regex over the
+  // whole page hangs on crafted HTML.
+  const id = html
+    .split('name="ProductDescriptionId"')
+    .slice(1)
+    .map((tag) => tag.match(/^[^>]*value="(\d+)"/)?.[1])
+    .find(Boolean);
   if (!name || !id) return null;
 
   // Two linear steps, the tag and then its attributes: one pattern for both
@@ -80,18 +86,20 @@ export async function levisProduct(
 
   const code = html.match(/data-js="p-alternate" data-code="(\w+)"/)?.[1];
   const siblings = code
-    ? [
-        ...(
-          await get(`${origin}/urun/getotherproducts/?text=${code}`)
-        ).matchAll(
-          /<li[^>]*data-id="(\d+)"[^>]*title="([^"]*)"[^>]*>\s*<a href="([^"]*)"/g,
-        ),
-      ]
-        .map((m) => {
-          const title = decode(m[2]);
+    ? (await get(`${origin}/urun/getotherproducts/?text=${code}`))
+        .split("<li")
+        .slice(1)
+        .flatMap((row) => {
+          const m = row.match(/^[^>]*?data-id="(\d+)"/);
+          const rest = row.slice(m?.[0].length);
+          const t = m && rest.match(/^[^>]*?title="([^"]*)"/);
+          const a =
+            t && rest.slice(t[0].length).match(/^[^>]*>\s*<a href="([^"]*)"/);
+          if (!a) return [];
+          const title = decode(t[1]);
           // ponytail: titles written "Pantolon-Wagyu" keep the whole title as the color
           const tail = title.split(" - ").slice(1).join(" - ").trim();
-          return { id: m[1], color: tail || title, href: m[3] };
+          return [{ id: m[1], color: tail || title, href: a[1] }];
         })
         // Scraped links are untrusted: keep the store's own pages only.
         .filter(

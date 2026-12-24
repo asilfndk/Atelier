@@ -111,3 +111,10 @@ test("pumaProduct falls back to the JSON-LD offer without a configuration", asyn
   assert.equal(p?.inStock, true);
   assert.equal(pumaProduct("<html></html>", URL_), null);
 });
+
+test("pumaProduct stays fast on hostile HTML", { timeout: 5000 }, () => {
+  const start = performance.now();
+  const html = '<script type="application/ld+json">'.repeat(200_000);
+  assert.equal(pumaProduct(html, URL_), null);
+  assert.ok(performance.now() - start < 2000);
+});

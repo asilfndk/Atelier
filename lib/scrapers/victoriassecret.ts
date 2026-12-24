@@ -1,4 +1,5 @@
-import { fetchText, meta, parseTrPrice } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { fetchText, meta, parseTrPrice } from "./base.ts";
 import type { ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Ticimax's `productDetailModel` that we use */
@@ -30,11 +31,13 @@ export async function victoriassecretApi(
   parsed: ParsedProduct,
 ): Promise<ProductStock | null> {
   const html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
-  const json = html.match(
-    /var productDetailModel\s*=\s*(\{[\s\S]*?\});\s*globalModel/,
-  )?.[1];
-  if (!json) return null;
-  const d = JSON.parse(json) as VsModel;
+  // Two searches, not one regex across the page: that one hangs on crafted HTML.
+  const start = html.search(/var productDetailModel\s*=\s*\{/);
+  if (start < 0) return null;
+  const model = html.slice(html.indexOf("{", start));
+  const end = model.search(/\};\s*globalModel/);
+  if (end < 0) return null;
+  const d = JSON.parse(model.slice(0, end + 1)) as VsModel;
   const row = d.products?.[0];
   if (!d.productName || !row) return null;
 

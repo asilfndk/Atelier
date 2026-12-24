@@ -1025,7 +1025,8 @@ const SNEAKSUP_SIZE_BLOCK = `
       const names = named.map((r) => r.specValueName);
       let labels = named.map((r) => {
         if (count(names, r.specValueName) < 2) return r.specValueName;
-        const m = /^.*-(\\d{3})-[a-z0-9-]*-p-\\d+$/i.exec(r.slug || '');
+        const slug = r.slug && r.slug.length <= 300 ? r.slug : '';
+        const m = /^.*-(\\d{3})-[a-z0-9-]*-p-\\d+$/i.exec(slug);
         return r.specValueName + ' (' + (m ? m[1] : r.variantId) + ')';
       });
       labels = labels.map((l, i) => count(labels, l) < 2 ? l : named[i].specValueName + ' (' + named[i].variantId + ')');
