@@ -7,6 +7,7 @@ import {
   registerWindowCreator,
   setMainWindow,
 } from "./app-state";
+import { refuseClientCertificates } from "./client-certificate";
 
 const isDev = !app.isPackaged;
 
@@ -61,6 +62,8 @@ if (!gotLock) {
   app.on("second-instance", () => {
     import("./app-state").then(({ showWindow }) => showWindow());
   });
+
+  refuseClientCertificates();
 
   app.whenReady().then(async () => {
     const { initFileLog } = await import("./log");

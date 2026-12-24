@@ -143,12 +143,6 @@ export async function scrapeWithBrowser(
     };
     win.webContents.on("will-navigate", webOnly);
     win.webContents.on("will-redirect", webOnly);
-    // Without this, Electron offers the first certificate of the user's keychain
-    // to any site that asks. Null continues without one.
-    win.webContents.on("select-client-certificate", (e, _url, _list, cb) => {
-      e.preventDefault();
-      (cb as unknown as (certificate: null) => void)(null);
-    });
     applyRealisticHeaders(win);
     blockHeavyResources(win);
 
