@@ -55,7 +55,7 @@ const LISTINGS = [
   "https://www.nike.com/tr/t/club-therma-fit-tam-boy-fermuarli-erkek-ceketi-egg2uTKt/IX7021-010",
   // Canonical (share) URL with no /<styleColor> segment.
   "https://www.nike.com/tr/t/jordan-flight-wings-fleece-kapusonlu-erkek-sweatshirtu-EAiyhKFf",
-  "https://www.barcin.com/nike-jordan-flt-wings-fleece-erkek-sweatshirt-siyah-siyah-beyaz/?integration_color_hash=Siyah-Siyah-Kırmızı",
+  "https://www.barcin.com/nike-jordan-flight-wings-fleece-erkek-sweatshirt-siyah-siyah-beyaz/?integration_color_hash=Siyah-Siyah-Kırmızı",
 
   // Intersport — TR shoe sizes (the Akinon label is the US size).
   "https://www.intersport.com.tr/urun/nike-initiator-erkek-siyah-gunluk-spor-ayakkabi/ib4595-001/",
