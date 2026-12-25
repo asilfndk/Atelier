@@ -46,6 +46,10 @@ export function registerWindowCreator(fn: () => void): void {
 export function showWindow(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
+    // Focus the page while the window is still hidden. Otherwise, after another
+    // app was in front, macOS tabs into the page on show and puts the focus ring
+    // on the first enabled button ("Check now").
+    mainWindow.webContents.focus();
     mainWindow.show();
     mainWindow.focus();
   } else {
