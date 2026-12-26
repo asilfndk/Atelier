@@ -81,6 +81,11 @@ test("akinonMovedUrl drops the seller only when the store renamed the product's 
     akinonMovedUrl(at("/urun/yeni-ceket/?seller_id=1"), URL_),
     "https://www.fashfed.com/urun/yeni-ceket/",
   );
+  // The tracked color stays: without it the new page's default color is read.
+  assert.equal(
+    akinonMovedUrl(at("/urun/yeni-ceket/"), `${URL_}&integration_renk=RED`),
+    "https://www.fashfed.com/urun/yeni-ceket/?integration_renk=RED",
+  );
   assert.equal(akinonMovedUrl(at("/urun/ceket/?seller_id=1"), URL_), null);
   assert.equal(
     akinonMovedUrl(
