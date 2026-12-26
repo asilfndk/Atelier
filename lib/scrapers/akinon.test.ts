@@ -75,24 +75,48 @@ test("akinonProduct stays fast with many colors", () => {
   assert.ok(performance.now() - start < 2000);
 });
 
-test("akinonMovedUrl drops the seller only when the store renamed the product's path", () => {
+test("akinonMovedUrl drops the seller only when opening the link does", async () => {
+  const NEW = "https://www.fashfed.com/urun/yeni-ceket/";
   const at = (absolute_url: string) => ({ product: { absolute_url } });
-  assert.equal(
-    akinonMovedUrl(at("/urun/yeni-ceket/?seller_id=1"), URL_),
-    "https://www.fashfed.com/urun/yeni-ceket/",
-  );
+  const renamed = at("/urun/yeni-ceket/?seller_id=1");
+  const answer = (status: number, url: string) => async () =>
+    ({ status, ok: status === 200, url }) as Response;
+  const never = () => assert.fail("must not open the page");
+
+  // The redirect drops the query; a cached one is a 307 without a Location.
+  assert.equal(await akinonMovedUrl(renamed, URL_, answer(200, NEW)), NEW);
+  assert.equal(await akinonMovedUrl(renamed, URL_, answer(307, URL_)), NEW);
   // The tracked color stays: without it the new page's default color is read.
+  const red = `${URL_}&integration_renk=RED`;
   assert.equal(
-    akinonMovedUrl(at("/urun/yeni-ceket/"), `${URL_}&integration_renk=RED`),
-    "https://www.fashfed.com/urun/yeni-ceket/?integration_renk=RED",
+    await akinonMovedUrl(renamed, red, answer(200, NEW)),
+    `${NEW}?integration_renk=RED`,
   );
-  assert.equal(akinonMovedUrl(at("/urun/ceket/?seller_id=1"), URL_), null);
+
+  // A size with its own path, and a link without the last slash, keep the seller.
+  const size = `${URL_}&integration_beden=44`;
+  assert.equal(await akinonMovedUrl(renamed, size, answer(200, size)), null);
+  const bare = URL_.replace("/?", "?");
   assert.equal(
-    akinonMovedUrl(
-      at("/urun/yeni-ceket/"),
-      "https://www.fashfed.com/urun/ceket/",
+    await akinonMovedUrl(
+      at("/urun/ceket/?seller_id=1"),
+      bare,
+      answer(200, URL_),
     ),
     null,
   );
-  assert.equal(akinonMovedUrl({}, URL_), null);
+
+  // No answer about the seller: fail the check instead of guessing a price.
+  await assert.rejects(akinonMovedUrl(renamed, URL_, answer(403, URL_)), /403/);
+
+  // Nothing to find out.
+  assert.equal(
+    await akinonMovedUrl(at("/urun/ceket/?seller_id=1"), URL_, never),
+    null,
+  );
+  assert.equal(
+    await akinonMovedUrl(renamed, "https://www.fashfed.com/urun/ceket/", never),
+    null,
+  );
+  assert.equal(await akinonMovedUrl({}, URL_, never), null);
 });
