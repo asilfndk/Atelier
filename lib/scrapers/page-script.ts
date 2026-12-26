@@ -1740,11 +1740,14 @@ export const LEVIS_PAGE_SCRIPT = `
   return product;
 `;
 
-/** adidas: the shared parser, serialized; only from the page do its API calls pass Akamai. */
+/** adidas: the shared parser, serialized; run the API calls in the product page. */
 export const ADIDAS_PAGE_SCRIPT = `
   const get = async (url) => {
     const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error('adidas request failed: ' + response.status);
+    if (!response.ok) {
+      const data = url.endsWith('/availability') ? 'stock' : 'product';
+      throw new Error('Adidas ' + data + ' request failed (' + response.status + ').');
+    }
     return response.json();
   };
   const product = await (${adidasProduct})(location.href, get);

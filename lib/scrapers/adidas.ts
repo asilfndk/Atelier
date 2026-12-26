@@ -121,3 +121,13 @@ export async function adidasProduct(
     ...(colorVariants.length ? { colorVariants } : {}),
   };
 }
+
+/** Adidas recommends a refresh for temporary denials. Never query its APIs on a block page. */
+export async function checkAdidasPage(
+  status: number,
+  reload: () => Promise<number>,
+) {
+  if (status === 403 && (await reload()) === 403) {
+    throw new Error("Adidas blocked the product page (403). Try again later.");
+  }
+}

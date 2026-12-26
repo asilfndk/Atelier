@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adidasProduct } from "./adidas.ts";
+import { adidasProduct, checkAdidasPage } from "./adidas.ts";
 
 const ORIGIN = "https://www.adidas.com.tr";
 const URL_ = `${ORIGIN}/tr/adiracer-lo-ayakkabi/KJ1188.html?pr=product_rr`;
@@ -116,4 +116,15 @@ test("adidasProduct falls back to the product status without sizes", async () =>
   assert.equal(soldOut?.inStock, false);
   assert.equal(await adidasProduct(URL_, store({})), null);
   assert.equal(await adidasProduct(`${ORIGIN}/tr/erkek`, store(PRODUCT)), null);
+});
+
+test("Adidas refreshes only a denied page, once per check", async () => {
+  let refreshes = 0;
+  const reload = async () => (++refreshes === 1 ? 200 : 403);
+  await checkAdidasPage(200, reload);
+  assert.equal(refreshes, 0);
+  await checkAdidasPage(403, reload);
+  assert.equal(refreshes, 1);
+  await assert.rejects(checkAdidasPage(403, reload), /product page .*403/);
+  assert.equal(refreshes, 2);
 });

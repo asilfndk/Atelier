@@ -1,4 +1,5 @@
 import { isWebUrl } from "../app-url";
+import { checkAdidasPage } from "./adidas";
 import { normalizeRaw } from "./normalize";
 import { productStockSchema, type ProductStock } from "./types";
 
@@ -10,9 +11,6 @@ import { productStockSchema, type ProductStock } from "./types";
  * script reads raw product data from the page's DOM/state and returns it.
  * The result is normalized here and validated with `productStockSchema`.
  */
-
-const USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 /** Where a page script leaves its JSON result, and the world that reads it. */
 const RESULT_ATTR = "data-atelier-result";
@@ -115,6 +113,10 @@ export async function scrapeWithBrowser(
   if (!isWebUrl(url)) throw new Error("Only http(s) pages can be checked.");
   const { BrowserWindow } = loadElectron();
 
+  const adidas = /(^|\.)adidas\.com\.tr$/.test(new URL(url).hostname);
+  // Adidas needs the running Chromium version and native request headers.
+  const major = adidas ? process.versions.chrome.split(".")[0] : "124";
+  const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
   await acquire(opts.interactive);
   let win: import("electron").BrowserWindow | null = null;
 
@@ -130,10 +132,11 @@ export async function scrapeWithBrowser(
         contextIsolation: true,
         // Separate session: keeps the header hook and resource filter from
         // leaking into the main window's session (Next.js content, product images).
-        partition: "scrape",
+        // Header hooks apply to the entire session, including concurrent checks.
+        partition: adidas ? "scrape-adidas" : "scrape",
       },
     });
-    win.webContents.setUserAgent(USER_AGENT);
+    win.webContents.setUserAgent(userAgent);
     lockDownSession(win.webContents.session);
     // No popups, and the main frame stays on http(s): store redirects and
     // re-navigations still work, custom schemes and file: are dropped.
@@ -143,11 +146,11 @@ export async function scrapeWithBrowser(
     };
     win.webContents.on("will-navigate", webOnly);
     win.webContents.on("will-redirect", webOnly);
-    applyRealisticHeaders(win);
+    if (!adidas) applyRealisticHeaders(win);
     blockHeavyResources(win);
 
     const raw = await withTimeout(
-      loadAndExtract(win, url, pageScript, opts.ready),
+      loadAndExtract(win, url, pageScript, adidas, opts.ready),
       timeoutMs,
     );
 
@@ -169,6 +172,7 @@ async function loadAndExtract(
   win: import("electron").BrowserWindow,
   url: string,
   pageScript: string,
+  adidas: boolean,
   ready?: string,
 ): Promise<unknown> {
   // On ERR_ABORTED (locale redirect) and ERR_FAILED (a failed sub-resource/redirect
@@ -179,17 +183,31 @@ async function loadAndExtract(
   // sensors, long-running requests) it may never resolve within the timeout.
   // The DOM is enough for extraction — race against dom-ready and continue with
   // whichever comes first.
-  const domReady = new Promise<void>((resolve) =>
-    win.webContents.once("dom-ready", () => resolve()),
-  );
-  const load = win
-    .loadURL(url, { userAgent: USER_AGENT })
-    .catch((e: { code?: string }) => {
-      if (e?.code && !SOFT_LOAD_ERRORS.has(e.code)) throw e;
+  let status = 0;
+  if (adidas) {
+    win.webContents.on("did-navigate", (_, __, code) => {
+      status = code;
     });
-  await Promise.race([load, domReady]);
+  }
+  const domReady = () =>
+    new Promise<void>((resolve) =>
+      win.webContents.once("dom-ready", () => resolve()),
+    );
+  const initialDom = domReady();
+  const load = win.loadURL(url).catch((e: { code?: string }) => {
+    if (e?.code && !SOFT_LOAD_ERRORS.has(e.code)) throw e;
+  });
+  await Promise.race([load, initialDom]);
   // If dom-ready wins the race, load may be left orphaned and reject — swallow it.
   void load.catch(() => {});
+  if (adidas) {
+    await checkAdidasPage(status, async () => {
+      const readyAfterReload = domReady();
+      win.webContents.reload();
+      await readyAfterReload;
+      return status;
+    });
+  }
   // Probe the page; a navigation mid-call leaves executeJavaScript pending
   // forever, so cap each probe at 2s (null = no answer).
   // webContents.executeJavaScript also waits for did-stop-loading, which lets
