@@ -1,6 +1,6 @@
 import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
 import { httpsUrl } from "@/lib/app-url";
-import { fetchJson, fetchText, nextData } from "./base";
+import { BROWSER_HEADERS, fetchJson, fetchText, nextData } from "./base";
 import { boynerApi } from "./boyner";
 import { gratisApi } from "./gratis";
 import { ikasProduct } from "./ikas";
@@ -109,7 +109,12 @@ async function akinonApi(p: ParsedProduct, keys: AkinonKeys) {
     return fetchJson(endpoint.href, 15000);
   };
   const json = await load(p.url);
-  const moved = akinonMovedUrl(json, p.url);
+  const moved = await akinonMovedUrl(json, p.url, (url) =>
+    fetch(url, {
+      headers: BROWSER_HEADERS,
+      signal: AbortSignal.timeout(15000),
+    }),
+  );
   return moved
     ? akinonProduct(await load(moved), moved, keys)
     : akinonProduct(json, p.url, keys);

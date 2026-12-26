@@ -169,15 +169,28 @@ export function akinonProduct(
  * default seller. `?format=json` doesn't redirect and still answers for the old
  * seller, whose price and basket offer that page doesn't have. The rest of the
  * query stays, so a tracked color is still the one read. Null = not moved.
+ * Another path alone proves nothing (a size can have its own), so `open` fetches
+ * the page itself to see if the seller survives.
  * The redirect runs in the page, so Layer 2 can still see the old URL: both layers
  * run this, and it must stay self-contained like akinonProduct.
  */
-export function akinonMovedUrl(json: unknown, pageUrl: string): string | null {
+export async function akinonMovedUrl(
+  json: unknown,
+  pageUrl: string,
+  open: (url: string) => Promise<Response>,
+): Promise<string | null> {
   const page = new URL(pageUrl);
   const path = (json as AkinonDetail)?.product?.absolute_url;
   if (!path || !page.searchParams.has("seller_id")) return null;
   const { pathname } = new URL(path, page.origin);
   if (pathname === page.pathname) return null;
+  const res = await open(pageUrl);
+  void res.body?.cancel();
+  // Fashfed may answer 307 without a Location, which fetch can't follow.
+  if (res.status !== 307) {
+    if (!res.ok) throw new Error(`Akinon page request failed: ${res.status}`);
+    if (new URL(res.url).searchParams.has("seller_id")) return null;
+  }
   page.pathname = pathname;
   page.searchParams.delete("seller_id");
   return page.href;

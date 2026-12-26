@@ -1715,7 +1715,8 @@ export const makeAkinonScript = (keys: AkinonKeys) => `
   };
   const pageUrl = location.href;
   const json = await load(pageUrl);
-  const moved = (${akinonMovedUrl})(json, pageUrl);
+  const moved = await (${akinonMovedUrl})(json, pageUrl, (url) =>
+    fetch(url, { signal: AbortSignal.timeout(15000) }));
   const product = (${akinonProduct})(moved ? await load(moved) : json, moved ?? pageUrl, ${JSON.stringify(keys)});
   if (!product) throw new Error('Akinon product data is missing');
   return product;
