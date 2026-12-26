@@ -162,3 +162,23 @@ export function akinonProduct(
     ...(colorVariants.length ? { colorVariants } : {}),
   };
 }
+
+/**
+ * Where a marketplace link (`?seller_id`, Fashfed) lands after the store renamed
+ * the product: the old path redirects without its query, so the page shows the
+ * default seller. `?format=json` doesn't redirect and still answers for the old
+ * seller, whose price and basket offer that page doesn't have. The rest of the
+ * query stays, so a tracked color is still the one read. Null = not moved.
+ * The redirect runs in the page, so Layer 2 can still see the old URL: both layers
+ * run this, and it must stay self-contained like akinonProduct.
+ */
+export function akinonMovedUrl(json: unknown, pageUrl: string): string | null {
+  const page = new URL(pageUrl);
+  const path = (json as AkinonDetail)?.product?.absolute_url;
+  if (!path || !page.searchParams.has("seller_id")) return null;
+  const { pathname } = new URL(path, page.origin);
+  if (pathname === page.pathname) return null;
+  page.pathname = pathname;
+  page.searchParams.delete("seller_id");
+  return page.href;
+}

@@ -1,4 +1,4 @@
-import { akinonProduct, type AkinonKeys } from "./akinon";
+import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
 import { httpsUrl } from "@/lib/app-url";
 import { fetchJson, fetchText, nextData } from "./base";
 import { boynerApi } from "./boyner";
@@ -103,9 +103,16 @@ const IKAS = {
 
 /** Akinon's JSON page (`?format=json`); the server is slow (2–7s), hence the timeout. */
 async function akinonApi(p: ParsedProduct, keys: AkinonKeys) {
-  const endpoint = new URL(p.url);
-  endpoint.searchParams.set("format", "json");
-  return akinonProduct(await fetchJson(endpoint.href, 15000), p.url, keys);
+  const load = (url: string) => {
+    const endpoint = new URL(url);
+    endpoint.searchParams.set("format", "json");
+    return fetchJson(endpoint.href, 15000);
+  };
+  const json = await load(p.url);
+  const moved = akinonMovedUrl(json, p.url);
+  return moved
+    ? akinonProduct(await load(moved), moved, keys)
+    : akinonProduct(json, p.url, keys);
 }
 
 const scrapers: Scraper[] = [

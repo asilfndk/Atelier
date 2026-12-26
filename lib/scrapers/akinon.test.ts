@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { akinonProduct } from "./akinon.ts";
+import { akinonMovedUrl, akinonProduct } from "./akinon.ts";
 
 const KEYS = { color: "integration_renk", size: "integration_beden" };
 const URL_ = "https://www.fashfed.com/urun/ceket/?seller_id=1";
@@ -73,4 +73,26 @@ test("akinonProduct stays fast with many colors", () => {
   const start = performance.now();
   akinonProduct(big, URL_, KEYS);
   assert.ok(performance.now() - start < 2000);
+});
+
+test("akinonMovedUrl drops the seller only when the store renamed the product's path", () => {
+  const at = (absolute_url: string) => ({ product: { absolute_url } });
+  assert.equal(
+    akinonMovedUrl(at("/urun/yeni-ceket/?seller_id=1"), URL_),
+    "https://www.fashfed.com/urun/yeni-ceket/",
+  );
+  // The tracked color stays: without it the new page's default color is read.
+  assert.equal(
+    akinonMovedUrl(at("/urun/yeni-ceket/"), `${URL_}&integration_renk=RED`),
+    "https://www.fashfed.com/urun/yeni-ceket/?integration_renk=RED",
+  );
+  assert.equal(akinonMovedUrl(at("/urun/ceket/?seller_id=1"), URL_), null);
+  assert.equal(
+    akinonMovedUrl(
+      at("/urun/yeni-ceket/"),
+      "https://www.fashfed.com/urun/ceket/",
+    ),
+    null,
+  );
+  assert.equal(akinonMovedUrl({}, URL_), null);
 });

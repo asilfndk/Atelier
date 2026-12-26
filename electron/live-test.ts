@@ -59,7 +59,9 @@ const LISTINGS = [
 
   // Intersport — TR shoe sizes (the Akinon label is the US size).
   "https://www.intersport.com.tr/urun/nike-initiator-erkek-siyah-gunluk-spor-ayakkabi/ib4595-001/",
-  // Fashfed (Akinon, Intersport's keys) — a marketplace ?seller_id + TR shoe sizes.
+  // Fashfed (Akinon, Intersport's keys) — TR shoe sizes + a marketplace ?seller_id:
+  // the seller's own basket offer, then a renamed product whose redirect drops the seller.
+  "https://www.fashfed.com/urun/jordan-air-jordan-1-low-se-erkek-siyah-sneaker-iq5490/?seller_id=1",
   "https://www.fashfed.com/urun/jordan-air-1-low-se-erkek-siyah-spor-ayakkabi-iq5490/?seller_id=1",
   // SPX — sold-out sizes + a color/size in the query string.
   "https://www.spx.com.tr/salomon-aero-blaze-4-grvl-gtx-erkek-siyah-gravel-kosu-ayakkabisi-mavi-l45403000-bbp0/?integration_color_code=BBP0&integration_first_size=8",
