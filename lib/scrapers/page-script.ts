@@ -1,5 +1,5 @@
 import { adidasProduct } from "./adidas";
-import { akinonProduct, type AkinonKeys } from "./akinon";
+import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
 import { ikasProduct } from "./ikas";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
@@ -1706,11 +1706,17 @@ export const NIKE_PAGE_SCRIPT = `
 
 /** Akinon stores: Layer 1's own parser, serialized, so the layers can't drift. */
 export const makeAkinonScript = (keys: AkinonKeys) => `
-  const endpoint = new URL(location.href);
-  endpoint.searchParams.set('format', 'json');
-  const response = await fetch(endpoint.href, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error('Akinon product request failed: ' + response.status);
-  const product = (${akinonProduct})(await response.json(), location.href, ${JSON.stringify(keys)});
+  const load = async (url) => {
+    const endpoint = new URL(url);
+    endpoint.searchParams.set('format', 'json');
+    const response = await fetch(endpoint.href, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Akinon product request failed: ' + response.status);
+    return response.json();
+  };
+  const pageUrl = location.href;
+  const json = await load(pageUrl);
+  const moved = (${akinonMovedUrl})(json, pageUrl);
+  const product = (${akinonProduct})(moved ? await load(moved) : json, moved ?? pageUrl, ${JSON.stringify(keys)});
   if (!product) throw new Error('Akinon product data is missing');
   return product;
 `;
