@@ -841,7 +841,12 @@ const STORE_CORE_SCRIPT = `
     return el.getAttribute('content') || el.getAttribute('value') || (el.textContent || '').trim() || null;
   };
   if (!out.name) {
-    out.name = metaContent('meta[property="og:title"]') || (document.title || '').trim() || '';
+    out.name = metaContent('meta[property="og:title"]') || '';
+  }
+  if (!out.name) {
+    // Every page has a title, a challenge or maintenance page too: see assertProductPage.
+    out.name = (document.title || '').trim();
+    out.titleOnly = true;
   }
   if (!out.imageUrl) {
     out.imageUrl = metaContent('meta[property="og:image"]');

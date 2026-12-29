@@ -327,8 +327,8 @@ export function ProductResult({
             )}
             {colorHasNoLink && !refreshing && (
               <p role="status" className="mt-2 text-xs text-ink-soft">
-                This color has no link of its own, so it can&apos;t be tracked
-                separately.
+                This color&apos;s own link isn&apos;t available, so it
+                can&apos;t be tracked separately.
               </p>
             )}
           </div>
