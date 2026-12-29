@@ -47,6 +47,8 @@ test("offSaleStock names a style the feed doesn't know after its link", () => {
 
 test("offSaleStock gives up on an active style or no answer", () => {
   assert.equal(offSaleStock(feed("ACTIVE"), `${LINK}/IM9145-010`), null);
+  const both = [...feed("INACTIVE"), ...feed("ACTIVE")];
+  assert.equal(offSaleStock(both, `${LINK}/IM9145-010`), null);
   assert.equal(offSaleStock(undefined, `${LINK}/IM9145-010`), null);
 });
 

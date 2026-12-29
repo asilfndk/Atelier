@@ -49,10 +49,11 @@ export function offSaleStock(
 ): ProductStock | null {
   if (!threads) return null;
   const styleColor = styleOf(url);
-  const info = threads
+  const infos = threads
     .flatMap((t) => t.productInfo ?? [])
-    .find((i) => i.merchProduct?.styleColor === styleColor);
-  if (info?.merchProduct?.status === "ACTIVE") return null;
+    .filter((i) => i.merchProduct?.styleColor === styleColor);
+  if (infos.some((i) => i.merchProduct?.status === "ACTIVE")) return null;
+  const info = infos.at(0);
   // Without a feed entry only the link names it: "<slug words>-<8 character id>".
   const slug = new URL(url).pathname.split("/t/")[1]?.split("/")[0] ?? "";
   const words = slug.replace(/-[a-z0-9]{8}$/i, "").replaceAll("-", " ");
