@@ -1,5 +1,6 @@
 import { adidasProduct } from "./adidas";
 import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
+import { parseJsonLd } from "./base";
 import { ikasProduct } from "./ikas";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
@@ -791,11 +792,12 @@ const STORE_CORE_SCRIPT = `
   const out = { name: "", price: null, currency: null, imageUrl: null, colors: [], sizes: [], inStock: false };
 
   // 1) JSON-LD: find the Product node
+  const parseLd = ${parseJsonLd};
   const blocks = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
   let product = null;
   for (const b of blocks) {
     try {
-      const data = JSON.parse(b.textContent || "null");
+      const data = parseLd(b.textContent);
       const arr = Array.isArray(data) ? data : (data && data['@graph'] ? data['@graph'] : [data]);
       for (const n of arr) {
         const t = n && n['@type'];
