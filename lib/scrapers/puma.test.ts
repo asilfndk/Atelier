@@ -104,6 +104,14 @@ test("pumaProduct picks the color the URL names", async () => {
   assert.equal(p?.colors[0], "Medium Gray");
 });
 
+test("pumaProduct refuses a color that is no longer sold", () => {
+  assert.throws(
+    () =>
+      pumaProduct(page(), `${ORIGIN}/teamgoal-erkek-sweatshirt-658592-99.html`),
+    /requested color is missing/,
+  );
+});
+
 test("pumaProduct falls back to the JSON-LD offer without a configuration", async () => {
   const p = pumaProduct(page(null).replace('"spConfig"', '"other"'), URL_);
   assert.equal(p?.price, 1699);

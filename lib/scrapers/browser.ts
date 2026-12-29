@@ -100,12 +100,22 @@ function applyRealisticHeaders(win: import("electron").BrowserWindow): void {
   });
 }
 
+interface ScrapeOptions {
+  /** Jump the queue */
+  interactive?: boolean;
+  /**
+   * In-page JS expression that is truthy once the page state is populated
+   * (default: a JSON-LD script exists)
+   */
+  ready?: string;
+  /** Reads the product id from a URL; null when it isn't a product page */
+  productId?: (url: string) => string | null;
+}
+
 export async function scrapeWithBrowser(
   url: string,
   pageScript: string,
-  // interactive: jump the queue; ready: in-page JS expression that is truthy once
-  // the page state is populated (default: a JSON-LD script exists).
-  opts: { interactive?: boolean; ready?: string } = {},
+  opts: ScrapeOptions = {},
   // Budget must cover load + settle + in-page waits: the itxrest scripts
   // (P&B/Lefties) alone may spend ~10s discovering endpoints.
   timeoutMs = 35000,
@@ -151,7 +161,7 @@ export async function scrapeWithBrowser(
     blockHeavyResources(win);
 
     const raw = await withTimeout(
-      loadAndExtract(win, url, pageScript, adidas, opts.ready),
+      loadAndExtract(win, url, pageScript, adidas, opts),
       timeoutMs,
     );
 
@@ -174,7 +184,7 @@ async function loadAndExtract(
   url: string,
   pageScript: string,
   adidas: boolean,
-  ready?: string,
+  { ready, productId }: Pick<ScrapeOptions, "ready" | "productId">,
 ): Promise<unknown> {
   // On ERR_ABORTED (locale redirect) and ERR_FAILED (a failed sub-resource/redirect
   // marks the main frame "failed") the DOM still renders — swallow and continue
@@ -289,7 +299,16 @@ async function loadAndExtract(
       win.webContents.once("did-navigate", () => resolve(NAV)),
     );
     const res = await Promise.race([run(), renavigated]);
-    if (res !== NAV) return assertProductPage(status, res);
+    if (res !== NAV) {
+      const asked = productId?.(url);
+      return assertProductPage(
+        status,
+        res,
+        asked
+          ? { asked, landed: productId!(win.webContents.getURL()) }
+          : undefined,
+      );
+    }
     await new Promise<void>((r) =>
       win.webContents.once("dom-ready", () => r()),
     );

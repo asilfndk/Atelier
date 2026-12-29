@@ -189,7 +189,13 @@ export function pumaProduct(
       };
     });
   if (!variants.length) return null;
-  const own = variants.find((v) => v.code === ownCode) ?? variants[0];
+  const match = variants.find((v) => v.code === ownCode);
+  // Another color's stock must not be recorded in its place. A color without a
+  // code may still be the one asked for.
+  if (!match && codeMatch && variants.every((v) => v.code)) {
+    throw new Error("Puma requested color is missing");
+  }
+  const own = match ?? variants[0];
   // This page's own URL, so a pinned size or query string is kept.
   own.variant.url = pageUrl;
   const colorVariants = [own, ...variants.filter((v) => v !== own)].map(

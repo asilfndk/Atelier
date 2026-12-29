@@ -11,7 +11,7 @@ test("assertProductPage refuses block pages and server errors", () => {
 });
 
 test("assertProductPage refuses a page without product data", () => {
-  const titled = { name: "Bakım çalışması", titleOnly: true, sizes: [] };
+  const titled = { name: "Bakım çalışması", noProduct: true, sizes: [] };
   for (const raw of [null, {}, { name: "", price: null, sizes: [] }, titled]) {
     assert.throws(() => assertProductPage(200, raw), /no product data/);
   }
@@ -22,11 +22,31 @@ test("assertProductPage lets products, dead links and script errors through", ()
   for (const status of [0, 200, 404, 410]) {
     assert.equal(assertProductPage(status, BLOCKED), BLOCKED);
   }
-  const titled = { name: "Ceket", titleOnly: true, price: 100 };
+  const titled = { name: "Ceket", noProduct: true, price: 100 };
   assert.equal(assertProductPage(200, titled), titled);
   const nameless = { name: "", price: null, sizes: [{ label: "S" }] };
   assert.equal(assertProductPage(200, nameless), nameless);
   // normalizeRaw reports these with the script's own message.
   const failed = { __error: "boom" };
   assert.equal(assertProductPage(200, failed), failed);
+});
+
+test("assertProductPage refuses a redirect to another page", () => {
+  // A category page: its own name, a listed price and the size filters.
+  const category = {
+    name: "Eyeliner",
+    price: 99,
+    sizes: [{ label: "S", inStock: true }],
+    noProduct: true,
+  };
+  const product = { ...category, noProduct: false };
+  const check = (raw: unknown, landed: string | null, status = 200) =>
+    assertProductPage(status, raw, { asked: "10209614", landed });
+  for (const raw of [category, product]) {
+    assert.throws(() => check(raw, null), /another page/);
+  }
+  assert.throws(() => check(category, "eyeliner"), /another page/);
+  assert.equal(check(product, "renamed-slug"), product);
+  assert.equal(check(category, "10209614"), category);
+  assert.equal(check(category, null, 404), category);
 });

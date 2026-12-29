@@ -2,6 +2,7 @@ import { adidasProduct } from "./adidas";
 import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
 import { parseJsonLd } from "./base";
 import { ikasProduct } from "./ikas";
+import { lesbenjaminsProduct } from "./lesbenjamins";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
 import { sneaksupProduct } from "./sneaksup";
@@ -10,11 +11,24 @@ import { tommySizes } from "./tommy";
 import { campaignPrice } from "./victoriassecret";
 
 /**
+ * The color a link asks for is no longer among the product's colors. Another
+ * color's stock and price must not be recorded in its place: the check fails and
+ * the last known state stays, as in the ikas and Akinon parsers. Ids are compared
+ * without leading zeros ("001" = "1").
+ */
+const COLOR_GONE = `
+  const sameId = (a, b) => String(a).replace(/^0+(?=.)/, '') === String(b).replace(/^0+(?=.)/, '');
+  const colorGone = (id, ids) => id && ids.length > 0 && !ids.some((x) => sameId(x, id));
+  const goneError = { __error: 'The color in this link is no longer sold.' };
+`;
+
+/**
  * Zara-specific: name/price/image from JSON-LD + open the "ADD" panel and read
  * clean size labels (XS/S/M/L) and stock status (`data-qa-action`) from the
  * size selector. Async — the size panel loads on interaction, so waiting is required.
  */
 export const ZARA_PAGE_SCRIPT = `
+  ${COLOR_GONE}
   const out = { name: "", price: null, currency: null, imageUrl: null, colors: [], sizes: [], inStock: false };
 
   // 1) JSON-LD: name / price / currency / image
@@ -113,6 +127,8 @@ export const ZARA_PAGE_SCRIPT = `
     const vp = window.zara && window.zara.viewPayload;
     const cols = vp && vp.product && vp.product.detail && vp.product.detail.colors;
     if (Array.isArray(cols) && cols.length) {
+      const v1 = new URL(location.href).searchParams.get('v1');
+      if (colorGone(v1, cols.map((c) => c.productId).filter(Boolean))) return goneError;
       const stripUS = (s) => String(s || '').replace(/\\s*\\(US[^)]*\\)/i, '').trim();
       const avail = (a) => /in_stock|low_on_stock/i.test(String(a || ''));
       const minor = (v) => (typeof v === 'number' && isFinite(v)) ? v / 100 : null;
@@ -192,6 +208,7 @@ export const ZARA_PAGE_SCRIPT = `
  * list and are skipped — they are lengths, not sizes).
  */
 export const BERSHKA_PAGE_SCRIPT = `
+  ${COLOR_GONE}
   const out = { name: "", price: null, currency: null, imageUrl: null, colors: [], sizes: [], inStock: false };
 
   // 1) JSON-LD: name / price / currency / image
@@ -275,7 +292,8 @@ export const BERSHKA_PAGE_SCRIPT = `
       && window.__NUXT__.pinia.productDetail.currentProduct;
     // The color in ?colorId= first, as colors[0] is what the result shows.
     const urlColorId = new URL(location.href).searchParams.get('colorId');
-    const isActive = (c) => String(c.id) === String(urlColorId);
+    if (cp && Array.isArray(cp.colors) && colorGone(urlColorId, cp.colors.map((c) => c.id))) return goneError;
+    const isActive = (c) => sameId(c.id, urlColorId);
     const cols = cp && Array.isArray(cp.colors)
       ? [...cp.colors].sort((a, b) => isActive(b) - isActive(a))
       : [];
@@ -443,6 +461,7 @@ function makeItxrestScript(cfg: ItxrestScriptConfig): string {
   if (!storeId || !catalogId) { storeId = '${cfg.pinned.storeId}'; catalogId = '${cfg.pinned.catalogId}'; }`
     : "";
   return `
+  ${COLOR_GONE}
   const out = { name: "", price: null, currency: null, imageUrl: null, colors: [], sizes: [], inStock: false };
   let ldSku = null;
 
@@ -572,7 +591,8 @@ function makeItxrestScript(cfg: ItxrestScriptConfig): string {
         const hm = location.hash.match(/[#&]${cfg.colorParam}=([\\w-]+)/);
         if (hm) cS = hm[1];
       }
-      const isActive = (c) => String(c.id) === String(cS);
+      if (Array.isArray(detail.colors) && colorGone(cS, detail.colors.map((c) => c.id))) return goneError;
+      const isActive = (c) => sameId(c.id, cS);
       const cols = Array.isArray(detail.colors)
         ? [...detail.colors].sort((a, b) => isActive(b) - isActive(a))
         : [];
@@ -807,6 +827,10 @@ const STORE_CORE_SCRIPT = `
     } catch (e) {}
     if (product) break;
   }
+  // Without a Product node the name and price below may be a category's or a
+  // maintenance page's: see assertProductPage. Stores with their own product
+  // data clear this once they find it.
+  out.noProduct = !product;
 
   const instockStr = (s) => typeof s === 'string' && s.toLowerCase().replace(/[^a-z]/g,'').indexOf('instock') !== -1;
 
@@ -847,9 +871,7 @@ const STORE_CORE_SCRIPT = `
     out.name = metaContent('meta[property="og:title"]') || '';
   }
   if (!out.name) {
-    // Every page has a title, a challenge or maintenance page too: see assertProductPage.
     out.name = (document.title || '').trim();
-    out.titleOnly = true;
   }
   if (!out.imageUrl) {
     out.imageUrl = metaContent('meta[property="og:image"]');
@@ -955,6 +977,7 @@ export const SNEAKSUP_PAGE_SCRIPT =
   if (parsed) {
     const { inStock } = out;
     Object.assign(out, parsed, {
+      noProduct: false,
       price: parsed.price ?? out.price,
       imageUrl: parsed.imageUrl ?? out.imageUrl,
     });
@@ -993,6 +1016,7 @@ const SPORTINN_BLOCK = `
   try {
     const pd = Array.isArray(window.PRODUCT_DATA) ? window.PRODUCT_DATA[0] : null;
     if (pd) {
+      out.noProduct = false;
       if (pd.name) out.name = String(pd.name).trim();
       const p = Number(pd.total_sale_price);
       if (isFinite(p) && p > 0) out.price = p;
@@ -1250,12 +1274,16 @@ const MANGO_BLOCK = `
         };
       }).filter((v) => v.color);
       if (variants.length) {
+        out.noProduct = false;
         out.colorVariants = variants;
         out.colors = variants.map((v) => v.color);
         // The color segment in the URL (.../{productId}/{colorId}/{look}) determines the active color.
         const segs = path.split('/').filter(Boolean);
         const colorId = segs.length >= 2 ? segs[segs.length - 2] : null;
-        let activeIdx = cols.findIndex((c) => String(c.id) === String(colorId));
+        // Only a two-digit segment after the product code is a color.
+        const pinned = /^\\d{6,}$/.test(segs[segs.length - 3] || '') && /^\\w{2}$/.test(colorId || '');
+        if (pinned && colorGone(colorId, cols.map((c) => c.id))) return goneError;
+        let activeIdx = cols.findIndex((c) => sameId(c.id, colorId));
         if (activeIdx < 0) activeIdx = 0;
         const active = variants[activeIdx];
         if (active.sizes.length) {
@@ -1305,7 +1333,11 @@ const MANGO_BLOCK = `
 `;
 
 export const MANGO_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + FLIGHT_HELPERS + MANGO_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT +
+  COLOR_GONE +
+  FLIGHT_HELPERS +
+  MANGO_BLOCK +
+  "\n  return out;\n";
 
 /**
  * Sephora TR (Next.js RSC) block: no JSON-LD Product; the primary source is the
@@ -1333,6 +1365,7 @@ const SEPHORA_BLOCK = `
     const flight = flightText('"variants":[');
     const vars = flightJson(flight, '"variants":[', (arr) => arr[0] && arr[0].id && arr[0].name);
     if (vars) {
+      out.noProduct = false;
       const here = location.pathname.replace(/\\/$/, '');
       const isCurrent = (v) => {
         try { return new URL(v.url || '', location.href).pathname.replace(/\\/$/, '') === here; }
@@ -1446,6 +1479,7 @@ const GRATIS_BLOCK = `
     const pd = flightJson(flight, '"productData":{');
     const prod = pd && pd.product;
     if (prod) {
+      out.noProduct = false;
       const prices = prod.prices || {};
       const kurus = (typeof prices.discountedPrice === 'number')
         ? prices.discountedPrice
@@ -1531,6 +1565,22 @@ export const makeAkinonScript = (keys: AkinonKeys) => `
 export const IKAS_PAGE_SCRIPT = `
   const data = JSON.parse(document.getElementById('__NEXT_DATA__')?.textContent || 'null');
   return (${ikasProduct})(data, location.href);
+`;
+
+/**
+ * Les Benjamins: Layer 1's own parser, serialized. The generic script can't tell
+ * which color the page shows, so it would record the default color's stock.
+ */
+export const LESBENJAMINS_PAGE_SCRIPT = `
+  const handle = location.pathname.match(/\\/products\\/([\\w-]+)/)?.[1];
+  if (!handle) throw new Error('Not a product page');
+  const response = await fetch('/products/' + handle + '.js', { signal: AbortSignal.timeout(8000) });
+  // Gone: only a page that is itself a 404 counts (assertProductPage).
+  if (response.status === 404) return { name: document.title, noProduct: true };
+  if (!response.ok) throw new Error('Les Benjamins product request failed: ' + response.status);
+  const product = (${lesbenjaminsProduct})(await response.json(), location.href);
+  if (!product) throw new Error('Les Benjamins product data is missing');
+  return product;
 `;
 
 /** Levi's: Layer 1's own parser, serialized, so the layers can't drift. */

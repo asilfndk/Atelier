@@ -28,6 +28,7 @@ import {
   GRATIS_PAGE_SCRIPT,
   IKAS_PAGE_SCRIPT,
   LEFTIES_PAGE_SCRIPT,
+  LESBENJAMINS_PAGE_SCRIPT,
   LEVIS_PAGE_SCRIPT,
   makeAkinonScript,
   MANGO_PAGE_SCRIPT,
@@ -262,7 +263,7 @@ const scrapers: Scraper[] = [
   makeScraper({
     brand: "lesbenjamins",
     hostname: "lesbenjamins.com",
-    script: GENERIC_PAGE_SCRIPT,
+    script: LESBENJAMINS_PAGE_SCRIPT,
     // /products/<handle> anywhere in the path (also under /collections/<cat>/)
     parse: (u) => {
       const m = u.pathname.match(/\/products\/([\w-]+)/);

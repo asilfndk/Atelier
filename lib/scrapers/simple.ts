@@ -115,14 +115,20 @@ export class Scraper {
     }
 
     return finish(
-      await scrapeWithBrowser(parsed.url, this.cfg.script, {
-        interactive,
-        ready: this.cfg.ready,
-      }),
+      await this.browse(parsed.url, interactive),
       parsed.url,
       "browser",
       (h) => this.handlesHost(h),
     );
+  }
+
+  /** Layer 2 alone (the live test compares it with Layer 1). */
+  browse(url: string, interactive = false): Promise<ProductStock> {
+    return scrapeWithBrowser(url, this.cfg.script, {
+      interactive,
+      ready: this.cfg.ready,
+      productId: (u) => this.parseUrl(u)?.productId ?? null,
+    });
   }
 }
 

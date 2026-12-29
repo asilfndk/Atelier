@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { BrowserWindow, app } from "electron";
 import { checkUrl, getScraperForUrl } from "@/lib/scrapers";
-import { scrapeWithBrowser } from "@/lib/scrapers/browser";
 
 app.disableHardwareAcceleration();
 // Scrape windows open and close; don't let Electron's default app.quit()
@@ -45,6 +44,7 @@ const PARITY = new Set<string>([
   "fashfed",
   "levis",
   "puma",
+  "lesbenjamins",
 ]);
 
 // Brand listing/category pages — real product links are discovered from these.
@@ -227,7 +227,7 @@ app.whenReady().then(async () => {
         );
       }
       if (PARITY.has(brand)) {
-        const b = await scrapeWithBrowser(target, scraper!.script);
+        const b = await scraper!.browse(target);
         const sizes = (s: typeof r.sizes) =>
           s.map((x) => [x.label, x.inStock, x.price ?? null]);
         assert.deepEqual(sizes(r.sizes), sizes(b.sizes));
