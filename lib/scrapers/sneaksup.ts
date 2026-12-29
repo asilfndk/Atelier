@@ -18,23 +18,27 @@ interface SneaksupProduct {
   }[];
 }
 
+interface SneaksupNextData {
+  props?: { pageProps?: { product?: SneaksupProduct } };
+}
+
 /**
  * SneaksUp: https://www.sneaksup.com/<slug>-p-<variantId>
  *
- * Layer 1 reads the server-rendered `__NEXT_DATA__` product: the same fields
- * SNEAKSUP_PAGE_SCRIPT reads in the page, so size and color labels match.
- * `variants[]` is one row per size, `relatedVariants[]` one row per color
+ * Reads the server-rendered `__NEXT_DATA__` product. `variants[]` is one row per size, `relatedVariants[]` one row per color
  * (its own page). Only the selected color has sizes and a photo; the others
- * omit `imageUrl` and the renderer lazily checks their `url`.
+ * omit `imageUrl` and the renderer lazily checks their `url`. Layer 2 runs this
+ * same function in the page (SNEAKSUP_PAGE_SCRIPT), so it must stay
+ * self-contained: no references outside its own body.
  */
-export async function sneaksupApi(
-  parsed: ParsedProduct,
-): Promise<ProductStock | null> {
-  const p = nextData(await fetchText(parsed.url, 8000, { Accept: "text/html" }))
-    ?.props?.pageProps?.product as SneaksupProduct | undefined;
-  if (!p?.productName || !p.variants?.length) return null;
+export function sneaksupProduct(
+  data: unknown,
+  pageUrl: string,
+): ProductStock | null {
+  const p = (data as SneaksupNextData | null)?.props?.pageProps?.product;
+  if (!p?.productName) return null;
 
-  const sizes = p.variants
+  const sizes = (p.variants ?? [])
     .filter((v) => v.specValueName)
     .map((v) => ({
       label: String(v.specValueName).trim(),
@@ -56,8 +60,9 @@ export async function sneaksupApi(
   const rel = p.relatedVariants ?? [];
   if (rel.length > 1) {
     // Colorways often share a name (4× "GRİ"): disambiguate with the slug's
-    // last colorway code ("GRİ (044)"), else the variantId. Must stay
-    // byte-identical to SNEAKSUP_PAGE_SCRIPT, or tracked colors drift.
+    // last colorway code ("GRİ (044)"), else the variantId. Both are stable
+    // across the colorways' pages (the list order is not), so a tracked color
+    // label still matches when the scheduler re-checks its own page.
     const named = rel.filter((r) => r.specValueName);
     const count = (arr: unknown[], v: unknown) =>
       arr.filter((x) => x === v).length;
@@ -74,7 +79,7 @@ export async function sneaksupApi(
         ? l
         : `${named[i].specValueName} (${named[i].variantId})`,
     );
-    const origin = new URL(parsed.url).origin;
+    const origin = new URL(pageUrl).origin;
     out.colors = labels;
     out.colorVariants = named.map((r, i): ColorVariant => ({
       color: labels[i],
@@ -87,4 +92,13 @@ export async function sneaksupApi(
     }));
   }
   return out;
+}
+
+/** Layer 1; null without sizes, as only the page's JSON-LD has that stock. */
+export async function sneaksupApi(
+  parsed: ParsedProduct,
+): Promise<ProductStock | null> {
+  const html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
+  const product = sneaksupProduct(nextData(html), parsed.url);
+  return product?.sizes.length ? product : null;
 }

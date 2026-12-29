@@ -113,6 +113,8 @@ export async function lesbenjaminsApi(
     const av = data.variants.find((v) => String(v.id) === variantParam);
     const ac = av && optValue(av, colorIdx);
     active = colorVariants.find((cv) => cv.color === ac) ?? active;
+    // Requested color first, as colors[0] is what the result shows.
+    colorVariants.sort((a, b) => Number(b === active) - Number(a === active));
   }
   const sizes = active?.sizes ?? data.variants.map(toSize);
 

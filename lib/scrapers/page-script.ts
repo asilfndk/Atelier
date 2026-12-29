@@ -3,6 +3,8 @@ import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
 import { ikasProduct } from "./ikas";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
+import { sneaksupProduct } from "./sneaksup";
+import { thenorthfaceProduct } from "./thenorthface";
 import { tommySizes } from "./tommy";
 
 /**
@@ -183,8 +185,7 @@ export const ZARA_PAGE_SCRIPT = `
  * \`?colorId=<id>\`, image = the per-color p/principal photo's \`deliveryUrl\` from
  * \`currentProduct.xmedia[]\`, \`w=800\`; the \`#color-<id> img\` in the DOM color list
  * is a last resort only — that \`-r.jpg\` is a fabric crop, not a product photo).
- * The itxrest block is kept as a legacy fallback in case the Nuxt state moves;
- * last resort: sizeless colorVariants from the DOM color list + sizes from
+ * Last resort: sizeless colorVariants from the DOM color list + sizes from
  * \`.size-selector__list .size-button\` (the \`--length\` buttons live in that same
  * list and are skipped — they are lengths, not sizes).
  */
@@ -236,8 +237,7 @@ export const BERSHKA_PAGE_SCRIPT = `
 
   // Real product photo per color from an xmedia[] list (the last segment of
   // path is the colorId). The deliveryUrl of the first p/p1 (principal) media;
-  // otherwise the first media that is NOT r/s (crop/swatch). Shared by the Nuxt
-  // and itxrest layers below — both ship the same xmedia shape.
+  // otherwise the first media that is NOT r/s (crop/swatch).
   const xmediaImagesFrom = (list) => {
     const map = {};
     try {
@@ -263,23 +263,6 @@ export const BERSHKA_PAGE_SCRIPT = `
     return map;
   };
 
-  // The active color: ?colorId= in the URL, else the store's own selection.
-  const urlColorId = new URL(location.href).searchParams.get('colorId');
-
-  // Fill out.sizes/price/image from the active color variant.
-  const applyActiveColor = (ids) => {
-    let ai = ids.findIndex((id) => String(id) === String(urlColorId));
-    if (ai < 0) ai = 0;
-    const active = out.colorVariants[ai];
-    if (!active) return;
-    if (active.sizes && active.sizes.length) {
-      out.sizes = active.sizes;
-      out.inStock = active.sizes.some((s) => s.inStock);
-    }
-    if (active.price != null) out.price = active.price;
-    if (active.imageUrl && !out.imageUrl) out.imageUrl = active.imageUrl;
-  };
-
   // 2) Primary: the Nuxt store (the PDP is a Vue/Nuxt SPA and no longer calls
   // the itxrest detail API at all). \`currentProduct.colors[]\` holds per-color
   // sizes; each size's \`types[]\` is the LENGTH dimension (short/regular/long →
@@ -288,7 +271,12 @@ export const BERSHKA_PAGE_SCRIPT = `
   try {
     const cp = window.__NUXT__ && window.__NUXT__.pinia && window.__NUXT__.pinia.productDetail
       && window.__NUXT__.pinia.productDetail.currentProduct;
-    const cols = cp && Array.isArray(cp.colors) ? cp.colors : [];
+    // The color in ?colorId= first, as colors[0] is what the result shows.
+    const urlColorId = new URL(location.href).searchParams.get('colorId');
+    const isActive = (c) => String(c.id) === String(urlColorId);
+    const cols = cp && Array.isArray(cp.colors)
+      ? [...cp.colors].sort((a, b) => isActive(b) - isActive(a))
+      : [];
     if (cols.length) {
       const xmediaImg = xmediaImagesFrom(cp.xmedia);
       const minor = (v) => { const n = parseFloat(v); return isFinite(n) ? n / 100 : null; };
@@ -337,60 +325,19 @@ export const BERSHKA_PAGE_SCRIPT = `
         };
       }).filter((v) => v.color);
       out.colors = out.colorVariants.map((v) => v.color);
-      applyActiveColor(cols.map((c) => c.id));
-    }
-  } catch (e) {}
-
-  // 3) Legacy: itxrest detail API (in-page fetch — Akamai allows same-origin
-  // requests). Kept as a fallback in case the Nuxt state moves or disappears.
-  try {
-    const pm = (!out.colorVariants || !out.colorVariants.length)
-      ? location.pathname.match(/p(\\d+)(?:\\.html)?$/i)
-      : null;
-    if (pm) {
-      const res = await fetch(
-        '/itxrest/2/catalog/store/44109521/40259535/category/0/product/' + pm[1] + '/detail?languageId=-43',
-        { headers: { Accept: 'application/json' } },
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const sums = Array.isArray(data.bundleProductSummaries) ? data.bundleProductSummaries : [];
-        const detail = (sums[0] && sums[0].detail) || {};
-        const cols = Array.isArray(detail.colors) ? detail.colors : [];
-        const xmediaImg = xmediaImagesFrom(detail.xmedia);
-        if (cols.length) {
-          const minor = (v) => { const n = parseFloat(v); return isFinite(n) ? n / 100 : null; };
-          out.colorVariants = cols.map((c) => {
-            const seen = new Set();
-            const sizes = [];
-            (Array.isArray(c.sizes) ? c.sizes : []).forEach((s) => {
-              const label = String(s.name || '').trim();
-              if (!label) return;
-              const inStock = String(s.visibilityValue || '') === 'SHOW';
-              if (seen.has(label)) {
-                const prev = sizes.find((x) => x.label === label);
-                if (prev && inStock) prev.inStock = true;
-                return;
-              }
-              seen.add(label);
-              sizes.push({ label, inStock, price: minor(s.price) });
-            });
-            return {
-              color: String(c.name || c.id || ''),
-              url: location.origin + location.pathname + '?colorId=' + c.id,
-              imageUrl: xmediaImg[String(c.id)] || domColorImg[String(c.id)] || null,
-              sizes,
-              price: sizes.length ? sizes[0].price : null,
-            };
-          }).filter((v) => v.color);
-          out.colors = out.colorVariants.map((v) => v.color);
-          applyActiveColor(cols.map((c) => c.id));
+      const active = out.colorVariants[0];
+      if (active) {
+        if (active.sizes.length) {
+          out.sizes = active.sizes;
+          out.inStock = active.sizes.some((s) => s.inStock);
         }
+        if (active.price != null) out.price = active.price;
+        if (active.imageUrl && !out.imageUrl) out.imageUrl = active.imageUrl;
       }
     }
   } catch (e) {}
 
-  // 4) Fallback — if neither source gave variants: DOM color list + DOM sizes.
+  // 3) Fallback — if the store gave no variants: DOM color list + DOM sizes.
   try {
     if (!out.colorVariants || !out.colorVariants.length) {
       const vars = [];
@@ -615,7 +562,18 @@ function makeItxrestScript(cfg: ItxrestScriptConfig): string {
       // from the API detail and assume the store currency (all TR stores: TRY).
       if (!out.name) out.name = String((sums[0] && sums[0].name) || detail.description || '').trim();
       if (!out.currency && sums.length) out.currency = 'TRY';
-      const cols = Array.isArray(detail.colors) ? detail.colors : [];
+      // Active color: ?${cfg.colorParam}= in the URL (or #${cfg.colorParam}=), else
+      // ?${altColorParam}=. It goes first, as colors[0] is what the result shows.
+      const q = new URL(location.href).searchParams;
+      let cS = q.get('${cfg.colorParam}') || q.get('${altColorParam}');
+      if (!cS) {
+        const hm = location.hash.match(/[#&]${cfg.colorParam}=([\\w-]+)/);
+        if (hm) cS = hm[1];
+      }
+      const isActive = (c) => String(c.id) === String(cS);
+      const cols = Array.isArray(detail.colors)
+        ? [...detail.colors].sort((a, b) => isActive(b) - isActive(a))
+        : [];
       // Real product photo per color from detail.xmedia[] (path's last segment
       // is the colorId; prefer the p/principal media, never r/s crops).
       const xmediaImg = {};
@@ -695,17 +653,7 @@ function makeItxrestScript(cfg: ItxrestScriptConfig): string {
           return v;
         }).filter((v) => v.color);
         out.colors = out.colorVariants.map((v) => v.color);
-        // Active color: ?${cfg.colorParam}= in the URL (or #${cfg.colorParam}=),
-        // else ?${altColorParam}=, else first.
-        const q = new URL(location.href).searchParams;
-        let cS = q.get('${cfg.colorParam}') || q.get('${altColorParam}');
-        if (!cS) {
-          const hm = location.hash.match(/[#&]${cfg.colorParam}=([\\w-]+)/);
-          if (hm) cS = hm[1];
-        }
-        let ai = cols.findIndex((c) => String(c.id) === String(cS));
-        if (ai < 0) ai = 0;
-        const active = out.colorVariants[ai];
+        const active = out.colorVariants[0];
         if (active) {
           if (active.sizes.length) {
             out.sizes = active.sizes;
@@ -986,63 +934,24 @@ export const TOMMY_PAGE_SCRIPT =
 `;
 
 /**
- * SneaksUp (Next.js/MUI) block: `__NEXT_DATA__.props.pageProps.product` —
- * `variants[]` is one row per size (`specValueName`, `quantity`, `newPrice`),
- * `relatedVariants[]` one row per color, each its own product page (`slug`).
- * Other colors carry no size list here, so they get no `imageUrl` — the panel
- * lazily fetches their own page on selection. Fallback: the size buttons
- * (`.add-to-cart__size-btn`, disabled when out of stock).
+ * SneaksUp and Columbia (Next.js/MUI): Layer 1's own parser, serialized, so the
+ * layers can't drift. A product without sizes keeps the core's stock (JSON-LD);
+ * fallback for sizes: the size buttons (`.add-to-cart__size-btn`, disabled when
+ * out of stock).
  */
-const SNEAKSUP_SIZE_BLOCK = `
-  let p = null;
-  try {
-    const nd = JSON.parse((document.getElementById('__NEXT_DATA__') || {}).textContent || 'null');
-    p = nd && nd.props && nd.props.pageProps && nd.props.pageProps.product;
-    // Columbia has no JSON-LD; same fields as Layer 1.
-    if (p && p.productName) out.name = p.productName;
-    const photo = p && Array.isArray(p.pictures) && p.pictures.find((x) => x.mediaType === 1);
-    if (photo && photo.url) out.imageUrl = photo.url;
-    if (p && Array.isArray(p.variants) && p.variants.length) {
-      out.sizes = p.variants
-        .filter((v) => v && v.specValueName)
-        .map((v) => ({
-          label: String(v.specValueName).trim(),
-          inStock: Number(v.quantity) > 0,
-          price: typeof v.newPrice === 'number' ? v.newPrice : undefined,
-        }));
-      out.inStock = out.sizes.some((s) => s.inStock);
-      if (p.price && typeof p.price.newPrice === 'number') out.price = p.price.newPrice;
-      if (p.price && p.price.currencyCode) out.currency = p.price.currencyCode;
-    }
-    const rel = (p && Array.isArray(p.relatedVariants)) ? p.relatedVariants : [];
-    if (rel.length > 1) {
-      // Colorways often share a name (4× "GRİ"): disambiguate with the slug's
-      // last colorway code ("GRİ (044)"), else the variantId. Both are stable
-      // across the colorways' pages (the list order is not), so a tracked
-      // color label still matches when the scheduler re-checks its own page.
-      const named = rel.filter((r) => r.specValueName);
-      const count = (arr, v) => arr.filter((x) => x === v).length;
-      const names = named.map((r) => r.specValueName);
-      let labels = named.map((r) => {
-        if (count(names, r.specValueName) < 2) return r.specValueName;
-        const slug = r.slug && r.slug.length <= 300 ? r.slug : '';
-        const m = /^.*-(\\d{3})-[a-z0-9-]*-p-\\d+$/i.exec(slug);
-        return r.specValueName + ' (' + (m ? m[1] : r.variantId) + ')';
-      });
-      labels = labels.map((l, i) => count(labels, l) < 2 ? l : named[i].specValueName + ' (' + named[i].variantId + ')');
-      out.colors = labels;
-      out.colorVariants = named.map((r, i) => {
-        const cv = {
-          color: labels[i],
-          url: location.origin + '/' + r.slug,
-          price: r.price && typeof r.price.newPrice === 'number' ? r.price.newPrice : undefined,
-          inStock: !!r.hasStock,
-        };
-        if (r.isSelected) { cv.imageUrl = out.imageUrl; cv.sizes = out.sizes; }
-        return cv;
-      });
-    }
-  } catch (e) {}
+export const SNEAKSUP_PAGE_SCRIPT =
+  STORE_CORE_SCRIPT +
+  `
+  const data = JSON.parse(document.getElementById('__NEXT_DATA__')?.textContent || 'null');
+  const parsed = (${sneaksupProduct})(data, location.href);
+  if (parsed) {
+    const { inStock } = out;
+    Object.assign(out, parsed, {
+      price: parsed.price ?? out.price,
+      imageUrl: parsed.imageUrl ?? out.imageUrl,
+    });
+    if (!parsed.sizes.length) out.inStock = inStock;
+  }
   if (!out.sizes.length) {
     const seen = new Set();
     document.querySelectorAll('.add-to-cart__size-btn').forEach((b) => {
@@ -1054,11 +963,9 @@ const SNEAKSUP_SIZE_BLOCK = `
     if (out.sizes.length) out.inStock = out.sizes.some((s) => s.inStock);
   }
   // No product at all is a failed load, not "sold out".
-  if (!p && !out.sizes.length) throw new Error('Product data is missing');
+  if (!parsed && !out.sizes.length) throw new Error('Product data is missing');
+  return out;
 `;
-
-export const SNEAKSUP_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + SNEAKSUP_SIZE_BLOCK + "\n  return out;\n";
 
 /**
  * Sportinn (T-Soft) block: no Product JSON-LD — name/price/image come from
@@ -1173,36 +1080,6 @@ export const BOYNER_PAGE_SCRIPT =
   STORE_CORE_SCRIPT + BOYNER_SIZE_BLOCK + "\n  return out;\n";
 
 /**
- * Wunder (Ikas) size block: `.variant-types` elements; size text is `.variant-name`.
- * A sold-out size carries the `cursor-not-allowed pointer-events-none` class and
- * `disabled` on `.variant-name`. Sold-out sizes are listed too (`inStock:false`)
- * so the user can track them for a restock notification.
- * (The generic script wrongly picked up a thumbnail/slider strip here as
- * `1 2 3 4 5` — hence brand-specific.)
- */
-const WUNDER_SIZE_BLOCK = `
-  try {
-    const seen = new Set();
-    const domSizes = [];
-    document.querySelectorAll('.variant-types').forEach((v) => {
-      const nameEl = v.querySelector('.variant-name');
-      const label = ((nameEl ? nameEl.textContent : v.textContent) || '').trim();
-      if (!label || seen.has(label)) return;
-      seen.add(label);
-      const cls = (v.className || '').toString();
-      const nameCls = ((nameEl && nameEl.className) || '').toString();
-      const inStock = !/cursor-not-allowed|pointer-events-none|disabled|passive/i.test(cls)
-        && !/disabled/i.test(nameCls);
-      domSizes.push({ label, inStock });
-    });
-    if (domSizes.length) { out.sizes = domSizes; out.inStock = domSizes.some((s) => s.inStock); }
-  } catch (e) {}
-`;
-
-export const WUNDER_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + WUNDER_SIZE_BLOCK + "\n  return out;\n";
-
-/**
  * Victoria's Secret size block: real sizes live in `.size_box` elements
  * (XS/S/M/L/XL). A sold-out size carries the `size_box nostok` class and its
  * text contains a "TÜKENDİ … HABERİN OLSUN" tooltip — hence the leading size
@@ -1231,6 +1108,60 @@ const VICTORIASSECRET_SIZE_BLOCK = `
 
 export const VICTORIASSECRET_PAGE_SCRIPT =
   STORE_CORE_SCRIPT + VICTORIASSECRET_SIZE_BLOCK + "\n  return out;\n";
+
+/**
+ * Reading the RSC flight payload (Mango, Sephora, Gratis).
+ * `flightText`: the payload; hydration may drain `self.__next_f`, and the data
+ * then stays escaped inside the `self.__next_f.push([1,"..."])` string literals
+ * in the scripts: slice the literal and decode it with JSON.parse.
+ * `flightJson`: the first value after `marker` that parses and passes `accept`;
+ * the marker ends with the value's opening bracket.
+ */
+const FLIGHT_HELPERS = `
+  const flightText = (marker) => {
+    const live = Array.isArray(self.__next_f)
+      ? self.__next_f.map((x) => (Array.isArray(x) && typeof x[1] === 'string') ? x[1] : '').join('')
+      : '';
+    if (live.indexOf(marker) !== -1) return live;
+    const parts = [];
+    document.querySelectorAll('script').forEach((s) => {
+      const t = s.textContent || '';
+      const a = t.indexOf('__next_f.push([1,"');
+      if (a === -1) return;
+      const b = t.lastIndexOf('"])');
+      if (b <= a) return;
+      try { parts.push(JSON.parse('"' + t.slice(a + 18, b) + '"')); } catch (e) {}
+    });
+    return parts.join('');
+  };
+  // String-aware balanced scan from the opening bracket at \`from\`.
+  const sliceBalanced = (text, from) => {
+    const open = text[from];
+    const close = open === '[' ? ']' : '}';
+    let depth = 0, inStr = false, esc = false;
+    for (let k = from; k < text.length; k++) {
+      const ch = text[k];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\\\') { esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (ch === open) depth++;
+      else if (ch === close) { depth--; if (!depth) return text.slice(from, k + 1); }
+    }
+    return null;
+  };
+  const flightJson = (flight, marker, accept = () => true) => {
+    for (let at = flight.indexOf(marker); at !== -1; at = flight.indexOf(marker, at + 1)) {
+      const seg = sliceBalanced(flight, at + marker.length - 1);
+      if (!seg) continue;
+      try {
+        const value = JSON.parse(seg);
+        if (accept(value)) return value;
+      } catch (e) {}
+    }
+    return null;
+  };
+`;
 
 /**
  * Mango (Next.js/RSC) block: no JSON-LD; name/image come from og meta (read by
@@ -1266,54 +1197,8 @@ const MANGO_BLOCK = `
 
   // 1) RSC flight payload: colors + per-color sizes/price/image.
   try {
-    let flight = '';
-    if (Array.isArray(self.__next_f)) {
-      flight = self.__next_f
-        .map((x) => (Array.isArray(x) && typeof x[1] === 'string') ? x[1] : '')
-        .join('');
-    }
-    if (flight.indexOf('"colors":[') === -1) {
-      // Hydration drains __next_f; the data stays escaped inside the
-      // self.__next_f.push([1,"..."]) string literals in the scripts —
-      // slice the literal and decode with JSON.parse.
-      const parts = [];
-      document.querySelectorAll('script').forEach((s) => {
-        const t = s.textContent || '';
-        const a = t.indexOf('__next_f.push([1,"');
-        if (a === -1) return;
-        const b = t.lastIndexOf('"])');
-        if (b <= a) return;
-        try { parts.push(JSON.parse('"' + t.slice(a + 18, b) + '"')); } catch (e) {}
-      });
-      flight = parts.join('');
-    }
-    // Slice the JSON array after '"colors":' with a string-aware balanced scan.
-    const sliceArray = (text, from) => {
-      let depth = 0, inStr = false, esc = false;
-      for (let k = from; k < text.length; k++) {
-        const ch = text[k];
-        if (esc) { esc = false; continue; }
-        if (ch === '\\\\') { esc = true; continue; }
-        if (ch === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (ch === '[') depth++;
-        else if (ch === ']') { depth--; if (!depth) return text.slice(from, k + 1); }
-      }
-      return null;
-    };
-    let cols = null;
-    let idx = 0;
-    while (!cols) {
-      const at = flight.indexOf('"colors":[', idx);
-      if (at === -1) break;
-      idx = at + 1;
-      const seg = sliceArray(flight, at + 9);
-      if (!seg) continue;
-      try {
-        const arr = JSON.parse(seg);
-        if (Array.isArray(arr) && arr.length && arr[0] && arr[0].label && Array.isArray(arr[0].sizes)) cols = arr;
-      } catch (e) {}
-    }
+    const flight = flightText('"colors":[');
+    const cols = flightJson(flight, '"colors":[', (arr) => arr[0] && arr[0].label && Array.isArray(arr[0].sizes));
     if (cols) {
       const path = location.pathname.replace(/\\/+$/, '');
       const variants = cols.map((c) => {
@@ -1398,7 +1283,7 @@ const MANGO_BLOCK = `
 `;
 
 export const MANGO_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + MANGO_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT + FLIGHT_HELPERS + MANGO_BLOCK + "\n  return out;\n";
 
 /**
  * Sephora TR (Next.js RSC) block: no JSON-LD Product; the primary source is the
@@ -1423,53 +1308,8 @@ const SEPHORA_BLOCK = `
 
   // 1) RSC flight payload: variants (color or size).
   try {
-    let flight = '';
-    if (Array.isArray(self.__next_f)) {
-      flight = self.__next_f
-        .map((x) => (Array.isArray(x) && typeof x[1] === 'string') ? x[1] : '')
-        .join('');
-    }
-    if (flight.indexOf('"variants":[') === -1) {
-      // Hydration drains __next_f; the data stays escaped inside the
-      // self.__next_f.push([1,"..."]) string literals in the scripts.
-      const parts = [];
-      document.querySelectorAll('script').forEach((s) => {
-        const t = s.textContent || '';
-        const a = t.indexOf('__next_f.push([1,"');
-        if (a === -1) return;
-        const b = t.lastIndexOf('"])');
-        if (b <= a) return;
-        try { parts.push(JSON.parse('"' + t.slice(a + 18, b) + '"')); } catch (e) {}
-      });
-      flight = parts.join('');
-    }
-    // Slice the JSON array after '"variants":' with a string-aware balanced scan.
-    const sliceArray = (text, from) => {
-      let depth = 0, inStr = false, esc = false;
-      for (let k = from; k < text.length; k++) {
-        const ch = text[k];
-        if (esc) { esc = false; continue; }
-        if (ch === '\\\\') { esc = true; continue; }
-        if (ch === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (ch === '[') depth++;
-        else if (ch === ']') { depth--; if (!depth) return text.slice(from, k + 1); }
-      }
-      return null;
-    };
-    let vars = null;
-    let idx = 0;
-    while (!vars) {
-      const at = flight.indexOf('"variants":[', idx);
-      if (at === -1) break;
-      idx = at + 1;
-      const seg = sliceArray(flight, at + 11);
-      if (!seg) continue;
-      try {
-        const arr = JSON.parse(seg);
-        if (Array.isArray(arr) && arr.length && arr[0] && arr[0].id && arr[0].name) vars = arr;
-      } catch (e) {}
-    }
+    const flight = flightText('"variants":[');
+    const vars = flightJson(flight, '"variants":[', (arr) => arr[0] && arr[0].id && arr[0].name);
     if (vars) {
       const here = location.pathname.replace(/\\/$/, '');
       const isCurrent = (v) => {
@@ -1558,7 +1398,7 @@ const SEPHORA_BLOCK = `
 `;
 
 export const SEPHORA_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + SEPHORA_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT + FLIGHT_HELPERS + SEPHORA_BLOCK + "\n  return out;\n";
 
 /**
  * Gratis (Next.js RSC) block: JSON-LD Product exists but its \`price\` is a
@@ -1579,54 +1419,9 @@ export const SEPHORA_PAGE_SCRIPT =
  */
 const GRATIS_BLOCK = `
   try {
-    let flight = '';
-    if (Array.isArray(self.__next_f)) {
-      flight = self.__next_f
-        .map((x) => (Array.isArray(x) && typeof x[1] === 'string') ? x[1] : '')
-        .join('');
-    }
-    if (flight.indexOf('"productData"') === -1) {
-      // Hydration drains __next_f; the data stays escaped inside the
-      // self.__next_f.push([1,"..."]) string literals in the scripts.
-      const parts = [];
-      document.querySelectorAll('script').forEach((s) => {
-        const t = s.textContent || '';
-        const a = t.indexOf('__next_f.push([1,"');
-        if (a === -1) return;
-        const b = t.lastIndexOf('"])');
-        if (b <= a) return;
-        try { parts.push(JSON.parse('"' + t.slice(a + 18, b) + '"')); } catch (e) {}
-      });
-      flight = parts.join('');
-    }
-    // Slice the JSON value after '"<key>":' with a string-aware balanced scan.
-    const sliceBalanced = (text, from, open, close) => {
-      let depth = 0, inStr = false, esc = false;
-      for (let k = from; k < text.length; k++) {
-        const ch = text[k];
-        if (esc) { esc = false; continue; }
-        if (ch === '\\\\') { esc = true; continue; }
-        if (ch === '"') { inStr = !inStr; continue; }
-        if (inStr) continue;
-        if (ch === open) depth++;
-        else if (ch === close) { depth--; if (!depth) return text.slice(from, k + 1); }
-      }
-      return null;
-    };
-    const parseAt = (marker, open, close) => {
-      let idx = 0;
-      while (true) {
-        const at = flight.indexOf(marker, idx);
-        if (at === -1) return null;
-        idx = at + 1;
-        const seg = sliceBalanced(flight, at + marker.length - 1, open, close);
-        if (!seg) continue;
-        try { return JSON.parse(seg); } catch (e) {}
-      }
-    };
-
+    const flight = flightText('"productData":{');
     // 1) Product-wide: price (minor units) + stock + image.
-    const pd = parseAt('"productData":{', '{', '}');
+    const pd = flightJson(flight, '"productData":{');
     const prod = pd && pd.product;
     if (prod) {
       const prices = prod.prices || {};
@@ -1644,19 +1439,7 @@ const GRATIS_BLOCK = `
     }
 
     // 2) Color variants (shades) — color-specific URL + swatch image.
-    let vars = null;
-    let idx = 0;
-    while (!vars) {
-      const at = flight.indexOf('"variants":[', idx);
-      if (at === -1) break;
-      idx = at + 1;
-      const seg = sliceBalanced(flight, at + 11, '[', ']');
-      if (!seg) continue;
-      try {
-        const arr = JSON.parse(seg);
-        if (Array.isArray(arr) && arr.length && arr[0] && arr[0].color && arr[0].shareLink) vars = arr;
-      } catch (e) {}
-    }
+    const vars = flightJson(flight, '"variants":[', (arr) => arr[0] && arr[0].color && arr[0].shareLink);
     if (vars) {
       out.colorVariants = vars.map((v) => ({
         color: String(v.color || '').trim(),
@@ -1668,7 +1451,7 @@ const GRATIS_BLOCK = `
 `;
 
 export const GRATIS_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + GRATIS_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT + FLIGHT_HELPERS + GRATIS_BLOCK + "\n  return out;\n";
 
 /** Nike: server state supplies metadata; hydrated size inputs supply live stock. */
 export const NIKE_PAGE_SCRIPT = `
@@ -1764,37 +1547,9 @@ export const PUMA_PAGE_SCRIPT = `
   return product;
 `;
 
-/** The North Face (GrandNode): the page's own globals. Must stay in step with thenorthfaceApi. */
+/** The North Face: Layer 1's own parser, serialized, so the layers can't drift. */
 export const THENORTHFACE_PAGE_SCRIPT = `
-  const p = window.insider_object?.product;
-  if (!p?.name) throw new Error('The North Face product data is missing');
-  const attributes = standardProductAttributes.ProductAttributes || [];
-  const sizes = (attributes.find(a => a.Name === 'Beden')?.Values || []).map(v => ({
-    label: String(v.Name ?? '').trim(),
-    inStock: v.StockAvailability === 'Stokta var'
-  }));
-  const price = p.unit_sale_price ?? null;
-  const imageUrl = p.product_image_url || null;
-  const inStock = sizes.length ? sizes.some(s => s.inStock) : Number(p.stock) > 0;
-  // Only assigned when the page's compare widget exists; the inline JSON is always there.
-  const siblingsJson = document.documentElement.innerHTML.match(/compare\\.mainProduct\\.MergeProductByMpn = (\\[.*\\]);\\s*$/m)?.[1];
-  const siblings = siblingsJson ? JSON.parse(siblingsJson) : [];
-  const code = sku => String(sku ?? '').slice(String(siblings[0]?.Mpn ?? '').length);
-  const siblingName = s => (s.SpecificationAttributeModels?.find(a => a.SpecificationAttributeName === 'Renk')?.ValueRaw ?? '')
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
-  const names = [p.color ?? '', ...siblings.map(siblingName)];
-  const label = (name, sku) => !name || names.filter(n => n === name).length > 1
-    ? [name, code(sku)].filter(Boolean).join(' ') : name;
-  const colorVariants = siblings.length ? [
-    { color: label(p.color ?? '', p.id), url: location.href, price, inStock, imageUrl, sizes },
-    ...siblings.map(s => ({
-      color: label(siblingName(s), s.Sku), url: s.Url,
-      price: s.ProductPrice?.PriceValue ?? null, inStock: s.StockAvailability === true
-    }))
-  ] : [];
-  return {
-    name: p.name, price, currency: p.currency || 'TRY', imageUrl,
-    colors: colorVariants.map(v => v.color), sizes, inStock,
-    ...(colorVariants.length ? { colorVariants } : {})
-  };
+  const product = (${thenorthfaceProduct})(document.documentElement.outerHTML, location.href);
+  if (!product) throw new Error('The North Face product data is missing');
+  return product;
 `;

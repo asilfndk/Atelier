@@ -47,8 +47,6 @@ export type ProductStock = z.infer<typeof productStockSchema>;
 export interface ParsedProduct {
   brand: Brand;
   productId: string;
-  /** Locale on the brand site (e.g. "tr/tr") — if present */
-  locale?: string;
   url: string;
 }
 

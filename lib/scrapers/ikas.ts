@@ -45,7 +45,7 @@ interface IkasNextData {
 }
 
 /**
- * ikas stores (Konfuse, Bushido): https://<store>/<slug>?renk=<color>
+ * ikas stores (Wunder, Konfuse, Bushido): https://<store>/<slug>?renk=<color>
  *
  * Reads the server-rendered `__NEXT_DATA__`: one row per color × size, so every
  * color's sizes, photo and price are embedded. Some products sell each color as

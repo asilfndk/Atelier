@@ -30,44 +30,44 @@ interface SiblingColor {
   }[];
 }
 
-/** The JSON assigned inline to `name`; each assignment ends its line */
-function inlineJson(html: string, name: string): unknown {
-  const marker = `${name} = `;
-  // Line by line, not one regex: that one hangs on crafted HTML.
-  for (let at = html.indexOf(marker); at >= 0;) {
-    const eol = html.indexOf("\n", at);
-    const line = html
-      .slice(at + marker.length, eol < 0 ? undefined : eol)
-      .trimEnd();
-    if (/^[[{]/.test(line) && /[\]}];$/.test(line.slice(-2))) {
-      return JSON.parse(line.slice(0, -1));
-    }
-    at = eol < 0 ? -1 : html.indexOf(marker, eol);
-  }
-  return null;
-}
-
 /**
  * The North Face (GrandNode): https://www.thenorthface.com.tr/<slug>-<sku>
  *
- * Layer 1 reads the JSON inlined in the server-rendered page: the Insider
+ * Reads the JSON inlined in the server-rendered page: the Insider
  * object (name, price, photo), the "Beden" attribute (each size's stock) and
  * `MergeProductByMpn` (the product's other colors, each its own page, without
  * the current one). Many products have no color name: the SKU minus the model
- * code stands in, as it also does when colorways share a name. Must stay in
- * step with THENORTHFACE_PAGE_SCRIPT, or tracked colors drift.
+ * code stands in, as it also does when colorways share a name. Layer 2
+ * runs this same function in the page (THENORTHFACE_PAGE_SCRIPT), so it must
+ * stay self-contained: no references outside its own body.
  */
-export async function thenorthfaceApi(
-  parsed: ParsedProduct,
-): Promise<ProductStock | null> {
-  const html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
+export function thenorthfaceProduct(
+  html: string,
+  pageUrl: string,
+): ProductStock | null {
+  /** The JSON assigned inline to `name`; each assignment ends its line */
+  const inlineJson = (name: string): unknown => {
+    const marker = `${name} = `;
+    // Line by line, not one regex: that one hangs on crafted HTML.
+    for (let at = html.indexOf(marker); at >= 0;) {
+      const eol = html.indexOf("\n", at);
+      const line = html
+        .slice(at + marker.length, eol < 0 ? undefined : eol)
+        .trimEnd();
+      if (/^[[{]/.test(line) && /[\]}];$/.test(line.slice(-2))) {
+        return JSON.parse(line.slice(0, -1));
+      }
+      at = eol < 0 ? -1 : html.indexOf(marker, eol);
+    }
+    return null;
+  };
+
   const p = inlineJson(
-    html,
     "window.insider_object.product",
   ) as InsiderProduct | null;
   if (!p?.name) return null;
 
-  const attributes = (inlineJson(html, "this.ProductAttributes") ??
+  const attributes = (inlineJson("this.ProductAttributes") ??
     []) as SizeAttribute[];
   const sizes = (attributes.find((a) => a.Name === "Beden")?.Values ?? []).map(
     (v) => ({
@@ -78,7 +78,7 @@ export async function thenorthfaceApi(
   const price = p.unit_sale_price ?? null;
   const imageUrl = p.product_image_url ?? null;
 
-  const siblings = (inlineJson(html, "compare.mainProduct.MergeProductByMpn") ??
+  const siblings = (inlineJson("compare.mainProduct.MergeProductByMpn") ??
     []) as SiblingColor[];
   const code = (sku?: string) =>
     String(sku ?? "").slice(String(siblings[0]?.Mpn ?? "").length);
@@ -104,7 +104,7 @@ export async function thenorthfaceApi(
     ? [
         {
           color: label(p.color ?? "", p.id),
-          url: parsed.url,
+          url: pageUrl,
           price,
           inStock,
           imageUrl,
@@ -130,3 +130,9 @@ export async function thenorthfaceApi(
     ...(colorVariants.length ? { colorVariants } : {}),
   };
 }
+
+export const thenorthfaceApi = async (p: ParsedProduct) =>
+  thenorthfaceProduct(
+    await fetchText(p.url, 8000, { Accept: "text/html" }),
+    p.url,
+  );
