@@ -67,6 +67,14 @@ test("normalizeRaw normalizes colorVariants and drops nameless ones", () => {
   ]);
 });
 
+test("normalizeRaw never keeps a product no longer sold in stock", () => {
+  const r = normalizeRaw({ inStock: true, gone: true }) as Record<
+    string,
+    unknown
+  >;
+  assert.deepEqual([r.inStock, r.gone], [false, true]);
+});
+
 test("normalizeRaw throws on an in-page extraction error", () => {
   assert.throws(() => normalizeRaw({ __error: "boom" }), /boom/);
 });

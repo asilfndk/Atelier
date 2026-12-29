@@ -1,5 +1,5 @@
 // `.ts` keeps this module runnable under node:test (base.ts is a leaf).
-import { fetchJson, fetchText, nextData } from "./base.ts";
+import { fetchJson, fetchText, goneProduct, nextData } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of a `__NEXT_DATA__` product that we use */
@@ -31,33 +31,49 @@ interface NikeFeedThread {
 /** "M Tall" → "M · Tall" (third dimension in the label) */
 const sizeLabel = (s: string) => s.replace(/(?<!\s)\s+(Tall|Short)$/i, " · $1");
 
+/** The color a link names: /tr/t/<slug>/<styleColor>; the canonical link has none */
+const styleOf = (url: string) =>
+  new URL(url).pathname.match(/\/([A-Z0-9]+-\d{3})\/?$/i)?.[1].toUpperCase();
+
 /**
- * Nike deletes the page (HTTP 404) of a style it takes off sale, while the
- * product feed still lists it as `INACTIVE` (warehouse GTINs may still show
- * stock, but it cannot be bought). Report that as out of stock so the row keeps
- * being checked; the page returns if Nike sells it again. `null` when the feed
- * does not know the style or lists it as active.
+ * A color Nike takes off sale loses its page: HTTP 404, or a redirect to the
+ * product's canonical link, which shows another color. The product feed then
+ * lists it as `INACTIVE` or not at all (warehouse GTINs may still show stock,
+ * but it cannot be bought). Report that as out of stock so the row keeps being
+ * checked; the page returns if Nike sells it again. `null` when the feed gives
+ * no answer or lists the color as active.
  */
 export function offSaleStock(
   threads: NikeFeedThread[] | undefined,
-  styleColor: string,
+  url: string,
 ): ProductStock | null {
-  const info = (threads ?? [])
+  if (!threads) return null;
+  const styleColor = styleOf(url);
+  const infos = threads
     .flatMap((t) => t.productInfo ?? [])
-    .find((i) => i.merchProduct?.styleColor === styleColor);
-  const name = info?.productContent?.fullTitle;
-  if (!name || info.merchProduct?.status === "ACTIVE") return null;
+    .filter((i) => i.merchProduct?.styleColor === styleColor);
+  if (infos.some((i) => i.merchProduct?.status === "ACTIVE")) return null;
+  const info = infos.at(0);
+  // Without a feed entry only the link names it: "<slug words>-<8 character id>".
+  const slug = new URL(url).pathname.split("/t/")[1]?.split("/")[0] ?? "";
+  const gone = goneProduct(slug.replace(/-[a-z0-9]{8}$/i, ""));
   return {
-    name,
-    price: info.merchPrice?.currentPrice ?? null,
-    currency: info.merchPrice?.currency ?? "TRY",
-    imageUrl: null,
-    colors: [],
-    sizes: (info.skus ?? []).flatMap((k) =>
+    ...gone,
+    name: info?.productContent?.fullTitle ?? gone.name,
+    price: info?.merchPrice?.currentPrice ?? null,
+    currency: info?.merchPrice?.currency ?? gone.currency,
+    sizes: (info?.skus ?? []).flatMap((k) =>
       k.nikeSize ? [{ label: sizeLabel(k.nikeSize), inStock: false }] : [],
     ),
-    inStock: false,
   };
+}
+
+/** What the product feed says about a color whose page is not served */
+async function offSale(url: string, styleColor: string) {
+  const feed = (await fetchJson(
+    `https://api.nike.com/product_feed/threads/v3/?filter=marketplace(TR)&filter=language(tr)&filter=channelId(d9a5bc42-4b9c-4976-858a-f159cf99c647)&filter=productInfo.merchProduct.styleColor(${styleColor})`,
+  )) as { objects?: NikeFeedThread[] };
+  return offSaleStock(feed.objects, url);
 }
 
 interface NikePageProps {
@@ -72,39 +88,36 @@ interface NikePageProps {
  * Layer 1 reads the server-rendered `__NEXT_DATA__` (every colorway's sizes,
  * GTINs, price and photo) and the public `available_gtins` API (one request
  * per colorway, in parallel; a GTIN missing from the response is out of
- * stock). `ACTIVE` in the page state only means a listed SKU. A 404 page
- * is checked against the product feed (`offSaleStock`). Layer 2 falls back to
+ * stock). `ACTIVE` in the page state only means a listed SKU. A color whose
+ * page is not served is checked against the product feed (`offSaleStock`). Layer 2 falls back to
  * the hydrated size inputs.
  */
 export async function nikeApi(
   parsed: ParsedProduct,
 ): Promise<ProductStock | null> {
+  const asked = styleOf(parsed.url);
   let html: string;
   try {
     html = await fetchText(parsed.url, 8000, { Accept: "text/html" });
   } catch (e) {
-    const styleColor = parsed.url.match(
-      /\/([A-Z0-9]{6}-\d{3})(?:[/?#]|$)/,
-    )?.[1];
-    if (!styleColor || !(e instanceof Error) || e.message !== "HTTP 404") {
-      throw e;
-    }
-    const feed = (await fetchJson(
-      `https://api.nike.com/product_feed/threads/v3/?filter=marketplace(TR)&filter=language(tr)&filter=channelId(d9a5bc42-4b9c-4976-858a-f159cf99c647)&filter=productInfo.merchProduct.styleColor(${styleColor})`,
-    )) as { objects?: NikeFeedThread[] };
-    return offSaleStock(feed.objects, styleColor);
+    if (!asked || !(e instanceof Error) || e.message !== "HTTP 404") throw e;
+    return offSale(parsed.url, asked);
   }
   const state = nextData(html)?.props?.pageProps as NikePageProps | undefined;
-  const selected = state?.selectedProduct;
-  const name = selected?.productInfo?.fullTitle;
-  if (!state || !selected?.styleColor || !name) return null;
+  const shown = state?.selectedProduct;
+  if (!state || !shown?.styleColor) return null;
 
   const products = (state.productGroups ?? []).flatMap((g) =>
     Object.values(g.products ?? {}),
   );
-  if (!products.some((p) => p.styleColor === selected.styleColor)) {
-    products.unshift(selected);
+  if (!products.some((p) => p.styleColor === shown.styleColor)) {
+    products.unshift(shown);
   }
+  const selected = asked ? products.find((p) => p.styleColor === asked) : shown;
+  // Never the shown color's stock for another one.
+  if (!selected) return offSale(parsed.url, asked!);
+  const name = (selected.productInfo ?? shown.productInfo)?.fullTitle;
+  if (!name) return null;
   const merchGroup = state.locale?.merchGroup ?? "XP";
 
   const colorVariants: ColorVariant[] = await Promise.all(

@@ -1,3 +1,5 @@
+import type { ProductStock } from "./types";
+
 /** Shared HTTP headers that make requests look like a browser */
 export const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent":
@@ -121,3 +123,17 @@ export function parseTrPrice(v: unknown): number | null {
 export function parseJsonLd(text: string | null): unknown {
   return JSON.parse((text || "null").replace(/[\u0000-\u001f]/g, " "));
 }
+
+/** A product the store no longer sells, named after its link's words: "ince-hirka" → "Ince Hirka" */
+export const goneProduct = (slug: string): ProductStock => ({
+  name: slug
+    .replaceAll("-", " ")
+    .replace(/(^| )[a-z]/g, (c) => c.toUpperCase()),
+  price: null,
+  currency: "TRY",
+  imageUrl: null,
+  colors: [],
+  sizes: [],
+  inStock: false,
+  gone: true,
+});

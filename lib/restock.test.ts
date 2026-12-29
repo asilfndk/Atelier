@@ -49,6 +49,13 @@ test("a missing size list keeps the last state", () => {
   });
 });
 
+test("a product no longer sold is out of stock in every size", () => {
+  const gone = { inStock: true, sizes: [], gone: true };
+  const back = { inStock: true, sizes: m(true) };
+  assert.deepEqual(alerts("M", [back, gone, back]), [true, false, true]);
+  assert.deepEqual(alerts(null, [back, gone, back]), [true, false, true]);
+});
+
 test("targetSizeOf ignores case and needs a target", () => {
   assert.equal(targetSizeOf("m", m(true))?.label, "M");
   assert.equal(targetSizeOf(null, m(true)), undefined);

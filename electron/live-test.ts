@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { BrowserWindow, app } from "electron";
 import { checkUrl, getScraperForUrl } from "@/lib/scrapers";
-import { scrapeWithBrowser } from "@/lib/scrapers/browser";
 
 app.disableHardwareAcceleration();
 // Scrape windows open and close; don't let Electron's default app.quit()
@@ -45,6 +44,7 @@ const PARITY = new Set<string>([
   "fashfed",
   "levis",
   "puma",
+  "lesbenjamins",
 ]);
 
 // Brand listing/category pages — real product links are discovered from these.
@@ -85,7 +85,7 @@ const LISTINGS = [
   // Stradivarius — direct product URL (itxrest detail arrives unwrapped).
   "https://www.stradivarius.com/tr/asimetrik-triko-kazak-l05065702",
   // Pull & Bear — direct product URLs (multi-color, unwrapped detail + bundled detail).
-  "https://www.pullandbear.com/tr/keten-jogger-pantolon-l03671509?cS=717&pelement=744752801",
+  "https://www.pullandbear.com/tr/keten-jogger-pantolon-l03671509?cS=800&pelement=744752801",
   "https://www.pullandbear.com/tr/leopar-desenli-baggy-jean-l07670372",
   // Lefties — direct product URL (multi-color jeans).
   "https://www.lefties.com/tr/en/woman/clothing/jeans/lightweight-striped-culotte-jeans-c1030267526p747880059.html?colorId=104&parentId=747884869",
@@ -227,7 +227,7 @@ app.whenReady().then(async () => {
         );
       }
       if (PARITY.has(brand)) {
-        const b = await scrapeWithBrowser(target, scraper!.script);
+        const b = await scraper!.browse(target);
         const sizes = (s: typeof r.sizes) =>
           s.map((x) => [x.label, x.inStock, x.price ?? null]);
         assert.deepEqual(sizes(r.sizes), sizes(b.sizes));

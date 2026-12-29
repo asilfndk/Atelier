@@ -104,6 +104,30 @@ test("pumaProduct picks the color the URL names", async () => {
   assert.equal(p?.colors[0], "Medium Gray");
 });
 
+test("pumaProduct refuses a color that is no longer sold", () => {
+  assert.throws(
+    () =>
+      pumaProduct(page(), `${ORIGIN}/teamgoal-erkek-sweatshirt-658592-99.html`),
+    /requested color is missing/,
+  );
+});
+
+test("pumaProduct takes the only color without a code for a missing one", () => {
+  const link = `${ORIGIN}/teamgoal-erkek-sweatshirt-658592-06.html`;
+  // The last color, without a code; in the second page Gray has none either.
+  const [navy, ...others] = CONFIG.attributes["93"].options;
+  const config = structuredClone(CONFIG);
+  config.attributes["93"].options = [...others, navy];
+  const nameless = page(config).replace("puma navy", "x");
+  const p = pumaProduct(nameless, link);
+  assert.equal(p?.colors[0], "PUMA Navy");
+  assert.equal(p?.inStock, false);
+  assert.throws(
+    () => pumaProduct(nameless.replaceAll("/33/", "/x/"), link),
+    /requested color is missing/,
+  );
+});
+
 test("pumaProduct falls back to the JSON-LD offer without a configuration", async () => {
   const p = pumaProduct(page(null).replace('"spConfig"', '"other"'), URL_);
   assert.equal(p?.price, 1699);

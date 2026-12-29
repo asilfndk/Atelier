@@ -1,5 +1,5 @@
-import { net } from "electron";
-import { BROWSER_HEADERS, readText } from "./base";
+// `.ts` keeps this module runnable under node:test (base.ts is a leaf).
+import { BROWSER_HEADERS, goneProduct, readText } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Shopify's /products/<handle>.js response that we use */
@@ -20,12 +20,6 @@ interface ShopifyProduct {
   images?: string[];
 }
 
-/** Shopify image URLs are protocol-relative ("//cdn.shopify.com/…") */
-function absolutize(src: string | null | undefined): string | null {
-  if (!src) return null;
-  return src.startsWith("//") ? `https:${src}` : src;
-}
-
 /**
  * Les Benjamins (Shopify): https://lesbenjamins.com/collections/<cat>/products/<handle>
  *
@@ -33,20 +27,39 @@ function absolutize(src: string | null | undefined): string | null {
  * (no auth). Prices are in kurus (/100); the response carries no currency
  * field — the TR store sells in TRY. Variant `featured_image` is null across
  * the store today, so `colorVariants[].imageUrl` is omitted and the renderer
- * lazily fetches the variant URL when a color is selected. Layer 2 falls back
- * to the generic DOM script if the endpoint ever breaks.
+ * lazily fetches the variant URL when a color is selected. Layer 2 asks the
+ * same endpoint from inside the page.
  */
 export async function lesbenjaminsApi(
   parsed: ParsedProduct,
 ): Promise<ProductStock | null> {
+  // Imported here: electron can't be loaded under node:test.
+  const { net } = await import("electron");
   // Shopify's Cloudflare answers Electron's Node fetch with HTTP 429 (TLS
   // fingerprint) but serves Chromium's network stack, so go through net.fetch.
   const res = await net.fetch(
     `https://lesbenjamins.com/products/${parsed.productId}.js`,
     { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(8000) },
   );
+  // The page of a removed product redirects to the catalog; this endpoint says so.
+  if (res.status === 404) return goneProduct(parsed.productId);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = JSON.parse(await readText(res)) as ShopifyProduct;
+  return lesbenjaminsProduct(JSON.parse(await readText(res)), parsed.url);
+}
+
+/**
+ * Reads the `.js` response for the color in the URL. Layer 1 and
+ * LESBENJAMINS_PAGE_SCRIPT both run this, so it must stay self-contained:
+ * no imports or outer helpers.
+ */
+export function lesbenjaminsProduct(
+  data: ShopifyProduct,
+  pageUrl: string,
+): ProductStock | null {
+  /** Shopify image URLs are protocol-relative ("//cdn.shopify.com/…") */
+  const absolutize = (src: string | null | undefined): string | null =>
+    src?.startsWith("//") ? `https:${src}` : src || null;
+
   if (!data || !Array.isArray(data.variants) || !data.variants.length) {
     return null;
   }
@@ -75,7 +88,7 @@ export async function lesbenjaminsApi(
     price: typeof v.price === "number" ? v.price / 100 : null,
   });
 
-  const baseUrl = new URL(parsed.url);
+  const baseUrl = new URL(pageUrl);
   const variantUrl = (id: number | undefined): string | undefined =>
     id != null
       ? `${baseUrl.origin}${baseUrl.pathname}?variant=${id}`
@@ -112,7 +125,10 @@ export async function lesbenjaminsApi(
   if (variantParam && colorIdx >= 0) {
     const av = data.variants.find((v) => String(v.id) === variantParam);
     const ac = av && optValue(av, colorIdx);
-    active = colorVariants.find((cv) => cv.color === ac) ?? active;
+    const requested = colorVariants.find((cv) => cv.color === ac);
+    // Another color's stock must not be recorded in its place.
+    if (!requested) throw new Error("Les Benjamins requested color is missing");
+    active = requested;
     // Requested color first, as colors[0] is what the result shows.
     colorVariants.sort((a, b) => Number(b === active) - Number(a === active));
   }
