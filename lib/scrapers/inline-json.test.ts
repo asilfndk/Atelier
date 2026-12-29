@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import { sneaksupApi, sneaksupProduct } from "./sneaksup.ts";
 import { thenorthfaceApi, thenorthfaceProduct } from "./thenorthface.ts";
 import type { ParsedProduct } from "./types";
-import { victoriassecretApi } from "./victoriassecret.ts";
+import { campaignPrice, victoriassecretApi } from "./victoriassecret.ts";
 
 const serve = (t: TestContext, html: string) =>
   t.mock.method(globalThis, "fetch", async () => new Response(html));
@@ -21,17 +21,50 @@ const VS = parsed(
 const TNF = parsed("thenorthface", "https://www.thenorthface.com.tr/x-nf0a1");
 const SNEAKSUP = parsed("sneaksup", "https://www.sneaksup.com/x-p-1");
 
-test("victoriassecretApi reads productDetailModel", async (t) => {
-  serve(
-    t,
-    `<script>var productDetailModel = {"productName":"Sort };","products":[{"satisFiyatiStr":"1.299,00 TL","indirimliFiyatiStr":"0,00 TL"}],
+const vsBadge = (...optionBadges: object[]) => [
+  { badgeList: [{ productCardId: 7, optionBadges, productBadges: [] }] },
+];
+const VS_40_OFF = {
+  showDiscountedPrice: true,
+  nonDiscountPriceToBeDisplayed: 1299,
+  discountedPriceToBeDisplayed: 779.4,
+};
+
+test("victoriassecretApi reads productDetailModel and the campaign price", async (t) => {
+  const html = `<script>var productDetailModel = {"productId":7,"productName":"Sort };","products":[{"satisFiyatiStr":"1.299,00 TL","indirimliFiyatiStr":"0,00 TL"}],
     "productVariantData":[{"tanim":"M","ekSecenekTipiTanim":"Beden","stokAdedi":2}],"productImages":[{"bigImagePath":"https://x/a.jpg"}]};
-    globalModel = {};</script>`,
+    globalModel = {};</script>`;
+  let campaign = new Response(JSON.stringify(vsBadge(VS_40_OFF)));
+  t.mock.method(globalThis, "fetch", async (_: string, init?: RequestInit) =>
+    init?.method === "POST" ? campaign : new Response(html),
   );
   const p = await victoriassecretApi(VS);
   assert.equal(p?.name, "Sort };");
-  assert.equal(p?.price, 1299);
+  assert.equal(p?.price, 779.4);
   assert.deepEqual(p?.sizes, [{ label: "M", inStock: true }]);
+
+  // Without an answer the price is unknown; stock is still reported.
+  campaign = new Response("", { status: 500 });
+  const failed = await victoriassecretApi(VS);
+  assert.equal(failed?.price, null);
+  assert.equal(failed?.inStock, true);
+});
+
+test("campaignPrice follows the page's own price rule", async () => {
+  const price = (answer: unknown, id: unknown = 7) =>
+    campaignPrice(id, 1299, async () => answer);
+  assert.equal(await price(vsBadge(VS_40_OFF)), 779.4);
+  // No campaign, another product's campaign, "2 for 2400 TL".
+  assert.equal(await price([]), 1299);
+  assert.equal(await price(vsBadge()), 1299);
+  assert.equal(await price(vsBadge(VS_40_OFF), 8), 1299);
+  assert.equal(
+    await price(vsBadge({ ...VS_40_OFF, showDiscountedPrice: false })),
+    1299,
+  );
+  // Never guess: the list price would look like a rise, then a drop.
+  assert.equal(await price({ error: true }), null);
+  assert.equal(await price(vsBadge(VS_40_OFF), null), null);
 });
 
 test("thenorthfaceApi reads the inline assignments", async (t) => {

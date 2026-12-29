@@ -233,6 +233,8 @@ app.whenReady().then(async () => {
         assert.deepEqual(sizes(r.sizes), sizes(b.sizes));
         assert.equal(r.price, b.price);
         assert.deepEqual(r.colors, b.colors);
+        // A failed campaign request leaves the price null in both layers.
+        if (brand === "victoriassecret") assert(r.price);
         if (brand === "columbia") {
           assert.equal(r.name, b.name);
           assert.equal(r.imageUrl, b.imageUrl);

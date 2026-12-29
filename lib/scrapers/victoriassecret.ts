@@ -1,9 +1,16 @@
 // `.ts` keeps this module runnable under node:test (base.ts is a leaf).
-import { fetchText, meta, parseTrPrice } from "./base.ts";
+import {
+  BROWSER_HEADERS,
+  fetchText,
+  meta,
+  parseTrPrice,
+  readText,
+} from "./base.ts";
 import type { ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Ticimax's `productDetailModel` that we use */
 interface VsModel {
+  productId?: number;
   productName?: string;
   products?: { satisFiyatiStr?: string; indirimliFiyatiStr?: string }[];
   productVariantData?: {
@@ -18,6 +25,50 @@ interface VsModel {
 const TOKEN = /^(XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|\d{1,3}([.,]\d)?)/i;
 
 /**
+ * The price the product page ends up showing. Campaign prices ("%40 İndirim")
+ * are in neither the page's HTML nor its JSON-LD: the page asks for them after
+ * load, and shows the last badge's price when `showDiscountedPrice` is set
+ * (multi-buy offers leave it unset). No usable answer returns null, not the
+ * list price: the last known price then stays, instead of a false rise followed
+ * by a false price-drop alert.
+ *
+ * Serialized into VICTORIASSECRET_PAGE_SCRIPT, so it must stay self-contained.
+ */
+export async function campaignPrice(
+  productId: unknown,
+  listPrice: number | null,
+  post: (path: string, body: unknown) => Promise<unknown>,
+): Promise<number | null> {
+  const id = Number(productId);
+  if (!id) return null;
+  try {
+    const answer = (await post("/api/product/GetCampaignBadge", {
+      ProductList: [{ ProductCardId: id, ProductVariandIdList: [] }],
+    })) as {
+      badgeList?: {
+        productCardId?: number;
+        optionBadges?: {
+          showDiscountedPrice?: boolean;
+          nonDiscountPriceToBeDisplayed?: number | null;
+          discountedPriceToBeDisplayed?: number | null;
+        }[];
+      }[];
+    }[];
+    if (!Array.isArray(answer)) return null;
+    const badge = answer
+      .flatMap((a) => a.badgeList ?? [])
+      .find((b) => Number(b.productCardId) === id)
+      ?.optionBadges?.at(-1);
+    const full = Number(badge?.nonDiscountPriceToBeDisplayed);
+    if (!badge?.showDiscountedPrice || !(full > 0)) return listPrice;
+    const discounted = Number(badge.discountedPriceToBeDisplayed);
+    return discounted > 0 ? discounted : full;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Victoria's Secret (Ticimax): https://www.victoriassecret.com.tr/<slug>-VS27291321
  *
  * Layer 1 reads the `var productDetailModel = {...};` the product page embeds
@@ -25,7 +76,7 @@ const TOKEN = /^(XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|\d{1,3}([.,]\d)?)/i;
  * `productVariantData` with the page script's label rule; a label is in stock
  * when any of its rows has stock. Prices are the VAT-inclusive `*Str` values
  * (`satisFiyati` is pre-VAT); a "0,00 TL" discount price falls back to the
- * sale price. Sizeless items return null and stay on Layer 2.
+ * sale price, and a campaign overrides both. Sizeless items return null and stay on Layer 2.
  */
 export async function victoriassecretApi(
   parsed: ParsedProduct,
@@ -55,8 +106,20 @@ export async function victoriassecretApi(
 
   return {
     name: d.productName,
-    price:
+    price: await campaignPrice(
+      d.productId,
       parseTrPrice(row.indirimliFiyatiStr) || parseTrPrice(row.satisFiyatiStr),
+      async (path, body) => {
+        const res = await fetch(new URL(path, parsed.url).href, {
+          method: "POST",
+          headers: { ...BROWSER_HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return JSON.parse(await readText(res)) as unknown;
+      },
+    ),
     currency: "TRY",
     imageUrl: d.productImages?.[0]?.bigImagePath || meta(html, "og:image"),
     colors: [],

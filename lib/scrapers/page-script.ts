@@ -7,6 +7,7 @@ import { pumaProduct } from "./puma";
 import { sneaksupProduct } from "./sneaksup";
 import { thenorthfaceProduct } from "./thenorthface";
 import { tommySizes } from "./tommy";
+import { campaignPrice } from "./victoriassecret";
 
 /**
  * Zara-specific: name/price/image from JSON-LD + open the "ADD" panel and read
@@ -1114,7 +1115,21 @@ const VICTORIASSECRET_SIZE_BLOCK = `
 `;
 
 export const VICTORIASSECRET_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + VICTORIASSECRET_SIZE_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT +
+  VICTORIASSECRET_SIZE_BLOCK +
+  `
+  out.price = await (${campaignPrice})(window.productDetailModel?.productId, out.price, async (path, body) => {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  });
+  return out;
+`;
 
 /**
  * Reading the RSC flight payload (Mango, Sephora, Gratis).
