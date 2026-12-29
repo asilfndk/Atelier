@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
 import { BrowserWindow, app } from "electron";
 import { checkUrl, getScraperForUrl } from "@/lib/scrapers";
 import { scrapeWithBrowser } from "@/lib/scrapers/browser";
@@ -308,7 +307,5 @@ app.whenReady().then(async () => {
     ...flaky.map((u) => `- passed on retry: ${u}`),
   ].join("\n");
   console.log(`\n${summary}`);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
   app.exit(failed.size ? 1 : 0);
 });
