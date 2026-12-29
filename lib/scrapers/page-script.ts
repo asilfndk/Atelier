@@ -1,11 +1,13 @@
 import { adidasProduct } from "./adidas";
 import { akinonMovedUrl, akinonProduct, type AkinonKeys } from "./akinon";
+import { parseJsonLd } from "./base";
 import { ikasProduct } from "./ikas";
 import { levisProduct } from "./levis";
 import { pumaProduct } from "./puma";
 import { sneaksupProduct } from "./sneaksup";
 import { thenorthfaceProduct } from "./thenorthface";
 import { tommySizes } from "./tommy";
+import { campaignPrice } from "./victoriassecret";
 
 /**
  * Zara-specific: name/price/image from JSON-LD + open the "ADD" panel and read
@@ -791,11 +793,12 @@ const STORE_CORE_SCRIPT = `
   const out = { name: "", price: null, currency: null, imageUrl: null, colors: [], sizes: [], inStock: false };
 
   // 1) JSON-LD: find the Product node
+  const parseLd = ${parseJsonLd};
   const blocks = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
   let product = null;
   for (const b of blocks) {
     try {
-      const data = JSON.parse(b.textContent || "null");
+      const data = parseLd(b.textContent);
       const arr = Array.isArray(data) ? data : (data && data['@graph'] ? data['@graph'] : [data]);
       for (const n of arr) {
         const t = n && n['@type'];
@@ -841,7 +844,12 @@ const STORE_CORE_SCRIPT = `
     return el.getAttribute('content') || el.getAttribute('value') || (el.textContent || '').trim() || null;
   };
   if (!out.name) {
-    out.name = metaContent('meta[property="og:title"]') || (document.title || '').trim() || '';
+    out.name = metaContent('meta[property="og:title"]') || '';
+  }
+  if (!out.name) {
+    // Every page has a title, a challenge or maintenance page too: see assertProductPage.
+    out.name = (document.title || '').trim();
+    out.titleOnly = true;
   }
   if (!out.imageUrl) {
     out.imageUrl = metaContent('meta[property="og:image"]');
@@ -1107,7 +1115,21 @@ const VICTORIASSECRET_SIZE_BLOCK = `
 `;
 
 export const VICTORIASSECRET_PAGE_SCRIPT =
-  STORE_CORE_SCRIPT + VICTORIASSECRET_SIZE_BLOCK + "\n  return out;\n";
+  STORE_CORE_SCRIPT +
+  VICTORIASSECRET_SIZE_BLOCK +
+  `
+  out.price = await (${campaignPrice})(window.productDetailModel?.productId, out.price, async (path, body) => {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  });
+  return out;
+`;
 
 /**
  * Reading the RSC flight payload (Mango, Sephora, Gratis).

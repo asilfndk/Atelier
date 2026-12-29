@@ -112,3 +112,12 @@ export function parseTrPrice(v: unknown): number | null {
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : null;
 }
+
+/**
+ * JSON-LD as stores really write it: raw line breaks and tabs inside a string
+ * (Victoria's Secret descriptions) are invalid JSON and would lose the whole
+ * product. Serialized into the page script, so it must stay self-contained.
+ */
+export function parseJsonLd(text: string | null): unknown {
+  return JSON.parse((text || "null").replace(/[\u0000-\u001f]/g, " "));
+}

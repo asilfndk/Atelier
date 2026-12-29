@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   meta,
   nextData,
+  parseJsonLd,
   parseTrPrice,
   readText,
   resolveImageUrl,
@@ -25,6 +26,18 @@ test("parseTrPrice reads tr-TR numbers", () => {
   ];
   for (const [input, want] of cases)
     assert.equal(parseTrPrice(input), want, String(input));
+});
+
+test("parseJsonLd accepts raw line breaks inside strings", () => {
+  // Victoria's Secret pastes product descriptions in unescaped.
+  assert.deepEqual(
+    parseJsonLd(
+      '{\n\t"name": "Set",\r\n"description": "12 gün\n \n12 koku\\n"}',
+    ),
+    { name: "Set", description: "12 gün   12 koku\n" },
+  );
+  assert.equal(parseJsonLd(null), null);
+  assert.throws(() => parseJsonLd("{"));
 });
 
 test("resolveImageUrl makes URLs absolute and rejects other schemes", () => {

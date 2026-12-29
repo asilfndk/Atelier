@@ -11,7 +11,8 @@ test("assertProductPage refuses block pages and server errors", () => {
 });
 
 test("assertProductPage refuses a page without product data", () => {
-  for (const raw of [null, {}, { name: "", price: null, sizes: [] }]) {
+  const titled = { name: "Bakım çalışması", titleOnly: true, sizes: [] };
+  for (const raw of [null, {}, { name: "", price: null, sizes: [] }, titled]) {
     assert.throws(() => assertProductPage(200, raw), /no product data/);
   }
 });
@@ -21,6 +22,8 @@ test("assertProductPage lets products, dead links and script errors through", ()
   for (const status of [0, 200, 404, 410]) {
     assert.equal(assertProductPage(status, BLOCKED), BLOCKED);
   }
+  const titled = { name: "Ceket", titleOnly: true, price: 100 };
+  assert.equal(assertProductPage(200, titled), titled);
   const nameless = { name: "", price: null, sizes: [{ label: "S" }] };
   assert.equal(assertProductPage(200, nameless), nameless);
   // normalizeRaw reports these with the script's own message.
