@@ -120,7 +120,10 @@ export async function lesbenjaminsApi(
 
   return {
     name,
-    price: typeof data.price === "number" ? data.price / 100 : null,
+    // The requested color's: Shopify's product price is the cheapest variant's.
+    price:
+      active?.price ??
+      (typeof data.price === "number" ? data.price / 100 : null),
     currency: "TRY",
     imageUrl: absolutize(data.images?.[0]),
     colors: colorVariants.map((cv) => cv.color),
