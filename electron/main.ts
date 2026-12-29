@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { BrowserWindow, app, powerMonitor } from "electron";
+import { BrowserWindow, app, dialog, powerMonitor } from "electron";
 import { isAppUrl } from "@/lib/app-url";
 import {
   DEV_URL,
@@ -65,7 +65,7 @@ if (!gotLock) {
 
   refuseClientCertificates();
 
-  app.whenReady().then(async () => {
+  const start = async () => {
     const { initFileLog } = await import("./log");
     initFileLog();
     // Menu-bar app: never show in the Dock (LSUIElement is also set in Info.plist).
@@ -105,7 +105,22 @@ if (!gotLock) {
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
-  });
+  };
+
+  app
+    .whenReady()
+    .then(start)
+    .catch((err: unknown) => {
+      // Without this, a database that can't be opened or migrated leaves a
+      // process with no window, no tray icon and no Dock icon.
+      console.error("[main] startup failed:", err);
+      dialog.showErrorBox(
+        "Atelier couldn't start",
+        `${err instanceof Error ? err.message : String(err)}\n\n` +
+          `Your watchlist is still in ${app.getPath("userData")}.`,
+      );
+      app.quit();
+    });
 }
 
 // On a real quit (Cmd+Q or tray "Quit"), lift the window "close" block.

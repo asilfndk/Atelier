@@ -113,12 +113,17 @@ export async function lesbenjaminsApi(
     const av = data.variants.find((v) => String(v.id) === variantParam);
     const ac = av && optValue(av, colorIdx);
     active = colorVariants.find((cv) => cv.color === ac) ?? active;
+    // Requested color first, as colors[0] is what the result shows.
+    colorVariants.sort((a, b) => Number(b === active) - Number(a === active));
   }
   const sizes = active?.sizes ?? data.variants.map(toSize);
 
   return {
     name,
-    price: typeof data.price === "number" ? data.price / 100 : null,
+    // The requested color's: Shopify's product price is the cheapest variant's.
+    price:
+      active?.price ??
+      (typeof data.price === "number" ? data.price / 100 : null),
     currency: "TRY",
     imageUrl: absolutize(data.images?.[0]),
     colors: colorVariants.map((cv) => cv.color),

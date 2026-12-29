@@ -1,6 +1,5 @@
 import esbuild from "esbuild";
 
-const watch = process.argv.includes("--watch");
 const liveTest = process.argv.includes("--live-test");
 
 /** @type {import('esbuild').BuildOptions} */
@@ -35,13 +34,7 @@ if (liveTest) {
 
 for (const e of entries) {
   const opts = { ...common, entryPoints: [e.in], outfile: e.out };
-  if (watch) {
-    const ctx = await esbuild.context(opts);
-    await ctx.watch();
-    console.log(`watching ${e.in}`);
-  } else {
-    await esbuild.build(opts);
-  }
+  await esbuild.build(opts);
 }
 
-if (!watch) console.log("electron build done → dist-electron/");
+console.log("electron build done → dist-electron/");

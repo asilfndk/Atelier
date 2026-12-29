@@ -34,7 +34,7 @@ function buildCachedResult(p: TrackedProduct): ScrapeResult {
   return {
     name: p.name ?? "Untitled item",
     price: p.lastPrice,
-    currency: "TRY",
+    currency: p.currency,
     imageUrl: p.imageUrl,
     colors,
     sizes,
@@ -278,7 +278,7 @@ export default function Home() {
                   />
                   {/* key: remount so the old chart doesn't flash when the product changes */}
                   {selected && (
-                    <PriceHistory key={selected.id} productId={selected.id} />
+                    <PriceHistory key={selected.id} product={selected} />
                   )}
                 </>
               ) : (

@@ -1,6 +1,7 @@
 import { isWebUrl } from "../app-url";
 import { checkAdidasPage } from "./adidas";
 import { normalizeRaw } from "./normalize";
+import { assertProductPage } from "./page-check";
 import { productStockSchema, type ProductStock } from "./types";
 
 /**
@@ -184,11 +185,9 @@ async function loadAndExtract(
   // The DOM is enough for extraction — race against dom-ready and continue with
   // whichever comes first.
   let status = 0;
-  if (adidas) {
-    win.webContents.on("did-navigate", (_, __, code) => {
-      status = code;
-    });
-  }
+  win.webContents.on("did-navigate", (_, __, code) => {
+    status = code;
+  });
   const domReady = () =>
     new Promise<void>((resolve) =>
       win.webContents.once("dom-ready", () => resolve()),
@@ -290,7 +289,7 @@ async function loadAndExtract(
       win.webContents.once("did-navigate", () => resolve(NAV)),
     );
     const res = await Promise.race([run(), renavigated]);
-    if (res !== NAV) return res;
+    if (res !== NAV) return assertProductPage(status, res);
     await new Promise<void>((r) =>
       win.webContents.once("dom-ready", () => r()),
     );

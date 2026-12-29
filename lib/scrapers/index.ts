@@ -19,7 +19,6 @@ import { superstepApi } from "./superstep";
 import { thenorthfaceApi } from "./thenorthface";
 import { tommyApi } from "./tommy";
 import { victoriassecretApi } from "./victoriassecret";
-import { wunderApi } from "./wunder";
 import {
   ADIDAS_PAGE_SCRIPT,
   BERSHKA_PAGE_SCRIPT,
@@ -43,7 +42,6 @@ import {
   STRADIVARIUS_PAGE_SCRIPT,
   THENORTHFACE_PAGE_SCRIPT,
   VICTORIASSECRET_PAGE_SCRIPT,
-  WUNDER_PAGE_SCRIPT,
   ZARA_PAGE_SCRIPT,
 } from "./page-script";
 import type { ParsedProduct, ScrapeResult } from "./types";
@@ -125,8 +123,7 @@ const scrapers: Scraper[] = [
     brand: "zara",
     hostname: "zara.com",
     script: ZARA_PAGE_SCRIPT,
-    // locale: /tr/tr/... → "tr/tr"
-    parse: (u) => inditexParse(u, P_CODE, 2),
+    parse: (u) => inditexParse(u, P_CODE),
   }),
   makeScraper({
     brand: "bershka",
@@ -216,13 +213,7 @@ const scrapers: Scraper[] = [
       return productId ? { productId } : null;
     },
   }),
-  makeScraper({
-    brand: "wunder",
-    hostname: "wunder.com.tr",
-    script: WUNDER_PAGE_SCRIPT,
-    parse: lastSegmentParse,
-    api: wunderApi,
-  }),
+  makeScraper({ brand: "wunder", hostname: "wunder.com.tr", ...IKAS }),
   makeScraper({
     brand: "superstep",
     hostname: "superstep.com.tr",

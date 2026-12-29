@@ -33,6 +33,7 @@ export interface TrackPayload {
   trackStock?: boolean;
   trackPrice?: boolean;
   lastPrice?: number | null;
+  currency?: string | null;
   lastInStock?: boolean | null;
   sizes?: SizeAvailability[] | null;
   colors?: string[] | null;

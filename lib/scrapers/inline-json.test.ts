@@ -1,8 +1,8 @@
 // The Layer-1 parsers that read JSON inlined in the page, fed through a fake fetch.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { sneaksupApi } from "./sneaksup.ts";
-import { thenorthfaceApi } from "./thenorthface.ts";
+import { sneaksupApi, sneaksupProduct } from "./sneaksup.ts";
+import { thenorthfaceApi, thenorthfaceProduct } from "./thenorthface.ts";
 import type { ParsedProduct } from "./types";
 import { victoriassecretApi } from "./victoriassecret.ts";
 
@@ -75,6 +75,28 @@ test("sneaksupApi labels colorways that share a name", async (t) => {
     "GRİ (2)",
     "GRİ (3)",
   ]);
+});
+
+test("sneaksupApi leaves a product without sizes to the page", async (t) => {
+  serve(t, sneaksup([]).replace(/"variants":\[.*?\]/, '"variants":[]'));
+  assert.equal(await sneaksupApi(SNEAKSUP), null);
+});
+
+test("the shared parsers run on their own, as the page script runs them", () => {
+  const alone = (fn: unknown) => new Function(`"use strict"; return (${fn})`)();
+  const html = sneaksup(["x-553560-026-sneaker-p-1", "x-p-2"]);
+  const data = JSON.parse(html.slice(html.indexOf(">") + 1, -9));
+  const page = "https://www.sneaksup.com/x-p-1";
+  assert.deepEqual(
+    alone(sneaksupProduct)(data, page),
+    sneaksupProduct(data, page),
+  );
+  const tnf = `window.insider_object.product = {"id":"NF0A1KX7","name":"Mont"};
+    this.ProductAttributes = [{"Name":"Beden","Values":[{"Name":"M"}]}];
+    compare.mainProduct.MergeProductByMpn = [{"Sku":"NF0A1XYZ","Mpn":"NF0A1"}];`;
+  const product = alone(thenorthfaceProduct)(tnf, TNF.url);
+  assert.deepEqual(product, thenorthfaceProduct(tnf, TNF.url));
+  assert.deepEqual(product?.colors, ["KX7", "XYZ"]);
 });
 
 test("the inline-JSON parsers stay fast on hostile HTML", async (t) => {

@@ -66,6 +66,8 @@ export const trackedProducts = sqliteTable("tracked_products", {
 
   // Last known state
   lastPrice: real("last_price"),
+  /** ISO 4217 code of the prices; null (rows from before it was stored) reads as TRY */
+  currency: text("currency"),
   lastInStock: integer("last_in_stock", { mode: "boolean" }),
   /** Lowest price ever seen — the baseline for price-drop notifications */
   lowestPrice: real("lowest_price"),
@@ -105,7 +107,7 @@ export const settings = sqliteTable("settings", {
     .default(true),
 });
 
-/** History record of every check (price chart + change detection) */
+/** One row per price or stock change (price chart) */
 export const checkHistory = sqliteTable(
   "check_history",
   {

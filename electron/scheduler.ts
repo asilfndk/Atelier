@@ -2,6 +2,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import { checkUrl, getScraperForUrl } from "@/lib/scrapers";
 import { getSettings, listProducts, recordCheck } from "@/lib/repo";
 import { judgePrice, validPrice } from "@/lib/price-drop";
+import { judgeStock, targetSizeOf } from "@/lib/restock";
 import type { ScrapeResult } from "@/lib/scrapers";
 import type { Settings, TrackedProduct } from "@/db/schema";
 import { emitProductsChanged } from "./app-state";
@@ -12,33 +13,6 @@ let task: ScheduledTask | null = null;
 let current: Promise<void> | null = null;
 /** Products whose last price was too low to believe; the next check settles it. */
 const suspicious = new Set<number>();
-
-/** The scraped size row matching the product's target size (case-insensitive). */
-function targetSizeOf(p: TrackedProduct, res: ScrapeResult) {
-  const want = p.targetSize?.toLowerCase();
-  return want
-    ? res.sizes.find((s) => s.label.toLowerCase() === want)
-    : undefined;
-}
-
-/**
- * Stock of the target size if one is set, otherwise the overall stock status.
- * Returns null (= unknown, keep previous state) when a target size is set but
- * the scrape produced no size list at all — a transient parse miss would
- * otherwise record out-of-stock and fire a false restock on the next round.
- * A non-empty list that lacks the target size still counts as out-of-stock
- * (some stores drop sold-out sizes from the list).
- */
-function effectiveInStock(
-  p: TrackedProduct,
-  res: ScrapeResult,
-): boolean | null {
-  if (p.targetSize) {
-    if (!res.sizes.length) return null;
-    return targetSizeOf(p, res)?.inStock ?? false;
-  }
-  return res.inStock;
-}
 
 async function checkOne(
   p: TrackedProduct,
@@ -61,17 +35,17 @@ async function checkOne(
     return;
   }
 
-  const wasInStock = p.lastInStock ?? false;
-  const nowInStock = effectiveInStock(p, res) ?? wasInStock;
-
   // Stock transition: out → in (notify only once — edge case #8)
-  if (s.notifyStock && p.trackStock && !wasInStock && nowInStock) {
+  const stock = judgeStock(p, res);
+  if (s.notifyStock && p.trackStock && stock.restocked) {
     notifyRestock(p.name ?? "Your item", p.id, p.targetSize);
   }
 
   // If the target size has its own price (e.g. Sephora ml variants) track that;
   // otherwise the product-wide price.
-  const effPrice = validPrice(targetSizeOf(p, res)?.price ?? res.price);
+  const effPrice = validPrice(
+    targetSizeOf(p.targetSize, res.sizes)?.price ?? res.price,
+  );
   let lowestPrice: number | undefined;
 
   // Price drop: baseline = lowest price ever seen (gradual drops are not missed).
@@ -97,8 +71,9 @@ async function checkOne(
   }
 
   recordCheck(p.id, {
-    inStock: nowInStock,
+    inStock: stock.inStock,
     price: effPrice,
+    currency: res.currency,
     sizes: res.sizes,
     colors: res.colors,
     imageUrl: res.imageUrl,

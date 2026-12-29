@@ -21,8 +21,8 @@ export interface ScraperConfig {
   hostname: string;
   /** Layer-2 page script (from page-script.ts) */
   script: string;
-  /** Extract productId (+ optional locale) from the URL; null = not a product page */
-  parse: (u: URL) => { productId: string; locale?: string } | null;
+  /** Extract productId from the URL; null = not a product page */
+  parse: (u: URL) => { productId: string } | null;
   /** Layer 1 — the store's internal API; null on bot block/unsupported falls through to the browser */
   api?: (parsed: ParsedProduct) => Promise<ProductStock | null>;
   /** In-page JS expression, truthy once the page is ready to scrape (default: JSON-LD present) */
@@ -80,7 +80,6 @@ export class Scraper {
       return {
         brand: this.brand,
         productId: p.productId,
-        ...(p.locale !== undefined ? { locale: p.locale } : {}),
         url,
       };
     } catch {
@@ -140,16 +139,9 @@ export function makeScraper(cfg: ScraperConfig): Scraper {
 export function inditexParse(
   u: URL,
   pattern: RegExp,
-  localeSegments = 1,
-): { productId: string; locale?: string } | null {
+): { productId: string } | null {
   const m = u.pathname.match(pattern);
-  if (!m) return null;
-  const parts = u.pathname.split("/").filter(Boolean);
-  const locale =
-    parts.length >= localeSegments
-      ? parts.slice(0, localeSegments).join("/")
-      : undefined;
-  return { productId: m[1], locale };
+  return m && { productId: m[1] };
 }
 
 /** Last path segment as the productId (slug sites: SneaksUp, Wunder, Sportinn). */

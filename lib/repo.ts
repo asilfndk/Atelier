@@ -19,14 +19,6 @@ export function listProducts(): TrackedProduct[] {
     .all();
 }
 
-export function getProduct(id: number): TrackedProduct | undefined {
-  return db
-    .select()
-    .from(trackedProducts)
-    .where(eq(trackedProducts.id, id))
-    .get();
-}
-
 export interface TrackInput {
   url: string;
   brand: Brand;
@@ -38,6 +30,7 @@ export interface TrackInput {
   trackStock?: boolean;
   trackPrice?: boolean;
   lastPrice?: number | null;
+  currency?: string | null;
   lastInStock?: boolean | null;
   /** Size/color snapshot at track time (for instant display) */
   sizes?: { label: string; inStock: boolean }[] | null;
@@ -79,6 +72,7 @@ export function trackProduct(input: TrackInput): TrackedProduct {
     trackStock: input.trackStock ?? true,
     trackPrice: input.trackPrice ?? true,
     lastPrice: input.lastPrice ?? null,
+    currency: input.currency ?? null,
     lastInStock: input.lastInStock ?? null,
     // Price-drop baseline: starts from the price at track time.
     lowestPrice: input.lastPrice ?? null,
@@ -108,16 +102,16 @@ export function untrackProduct(id: number): void {
   db.delete(trackedProducts).where(eq(trackedProducts.id, id)).run();
 }
 
-/** History rows kept per product — at the default 15-min cron ≈ 5 days of
- * checks; the price chart reads at most 50 rows, so 500 is generous. */
+/** Price and stock changes kept per product. */
 const HISTORY_KEEP = 500;
 
-/** Record a check result in history and update the product's latest state */
+/** Update the product's latest state; a price or stock change also goes to history */
 export function recordCheck(
   id: number,
   {
     inStock,
     price,
+    currency,
     sizes,
     colors,
     imageUrl,
@@ -125,6 +119,7 @@ export function recordCheck(
   }: {
     inStock: boolean;
     price: number | null;
+    currency?: string | null;
     sizes?: { label: string; inStock: boolean }[] | null;
     colors?: string[] | null;
     imageUrl?: string | null;
@@ -139,18 +134,33 @@ export function recordCheck(
     lastCheckedAt: new Date(),
   };
   if (price != null) patch.lastPrice = price;
+  if (currency) patch.currency = currency;
   if (lowestPrice != null) patch.lowestPrice = lowestPrice;
   if (sizes && sizes.length > 0) patch.lastSizes = JSON.stringify(sizes);
   if (colors && colors.length > 0) patch.lastColors = JSON.stringify(colors);
   // If imageUrl is empty/null, leave it alone: a broken scrape must not wipe the existing image.
   if (imageUrl) patch.imageUrl = imageUrl;
   db.transaction((tx) => {
-    tx.insert(checkHistory).values({ productId: id, inStock, price }).run();
+    const last = tx
+      .select()
+      .from(checkHistory)
+      .where(eq(checkHistory.productId, id))
+      .orderBy(desc(checkHistory.id))
+      .limit(1)
+      .get();
+    // A null price is a parse miss, not a change.
+    const changed =
+      !last ||
+      last.inStock !== inStock ||
+      (price != null && last.price !== price);
+    if (changed) {
+      tx.insert(checkHistory).values({ productId: id, inStock, price }).run();
+    }
     tx.update(trackedProducts)
       .set(patch)
       .where(eq(trackedProducts.id, id))
       .run();
-    // Retention: the table grows one row per product per check, forever.
+    // Retention: a price that keeps moving would grow the table forever.
     tx.delete(checkHistory)
       .where(
         and(
@@ -165,13 +175,14 @@ export function recordCheck(
   });
 }
 
-export function priceHistory(id: number, limit = 50) {
+/** The product's recorded changes, newest first */
+export function priceHistory(id: number) {
   return db
     .select()
     .from(checkHistory)
     .where(eq(checkHistory.productId, id))
-    .orderBy(desc(checkHistory.checkedAt))
-    .limit(limit)
+    .orderBy(desc(checkHistory.id))
+    .limit(HISTORY_KEEP)
     .all();
 }
 

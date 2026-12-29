@@ -10,11 +10,3 @@ export function setAutoLaunch(enabled: boolean): void {
     console.warn("[autolaunch] could not set login item:", err);
   }
 }
-
-export function getAutoLaunch(): boolean {
-  try {
-    return app.getLoginItemSettings().openAtLogin;
-  } catch {
-    return false;
-  }
-}
