@@ -21,7 +21,12 @@ export function assertProductPage(
     throw new Error(`The store refused the page (HTTP ${status}).`);
   }
   const r = (raw ?? {}) as Record<string, unknown>;
-  if (status === 404 || status === 410) return { ...r, gone: true };
+  if (status === 404 || status === 410) {
+    const gone: Record<string, unknown> = { ...r, gone: true };
+    // Many scripts fail on a page without a product, which is no surprise here.
+    delete gone.__error;
+    return gone;
+  }
   if (
     ids &&
     (ids.landed === null || (ids.landed !== ids.asked && r.noProduct === true))

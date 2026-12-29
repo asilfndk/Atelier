@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { normalizeRaw } from "./normalize.ts";
 import { assertProductPage } from "./page-check.ts";
 
 const BLOCKED = { name: "Access Denied", price: null, sizes: [] };
@@ -35,6 +36,12 @@ test("assertProductPage lets products, dead links and script errors through", ()
   // normalizeRaw reports these with the script's own message.
   const failed = { __error: "boom" };
   assert.equal(assertProductPage(200, failed), failed);
+});
+
+test("a dead link is news even when the script finds nothing to read", () => {
+  const raw = assertProductPage(404, { __error: "Puma data is missing" });
+  const r = normalizeRaw(raw) as { gone?: boolean; inStock: boolean };
+  assert.deepEqual([r.gone, r.inStock], [true, false]);
 });
 
 test("assertProductPage refuses a redirect to another page", () => {
