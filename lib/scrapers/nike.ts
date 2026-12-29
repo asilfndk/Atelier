@@ -1,5 +1,5 @@
 // `.ts` keeps this module runnable under node:test (base.ts is a leaf).
-import { fetchJson, fetchText, nextData } from "./base.ts";
+import { fetchJson, fetchText, goneProduct, nextData } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of a `__NEXT_DATA__` product that we use */
@@ -56,20 +56,15 @@ export function offSaleStock(
   const info = infos.at(0);
   // Without a feed entry only the link names it: "<slug words>-<8 character id>".
   const slug = new URL(url).pathname.split("/t/")[1]?.split("/")[0] ?? "";
-  const words = slug.replace(/-[a-z0-9]{8}$/i, "").replaceAll("-", " ");
+  const gone = goneProduct(slug.replace(/-[a-z0-9]{8}$/i, ""));
   return {
-    name:
-      info?.productContent?.fullTitle ??
-      words.replace(/(^| )[a-z]/g, (c) => c.toUpperCase()),
+    ...gone,
+    name: info?.productContent?.fullTitle ?? gone.name,
     price: info?.merchPrice?.currentPrice ?? null,
-    currency: info?.merchPrice?.currency ?? "TRY",
-    imageUrl: null,
-    colors: [],
+    currency: info?.merchPrice?.currency ?? gone.currency,
     sizes: (info?.skus ?? []).flatMap((k) =>
       k.nikeSize ? [{ label: sizeLabel(k.nikeSize), inStock: false }] : [],
     ),
-    inStock: false,
-    gone: true,
   };
 }
 

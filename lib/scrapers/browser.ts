@@ -268,6 +268,8 @@ async function loadAndExtract(
   const run = async (): Promise<unknown> => {
     await win.webContents.executeJavaScript(
       `(async function(){
+         // The link asked for: a page may rewrite its own address.
+         const __url = ${JSON.stringify(url)};
          const __sleep = (ms) => new Promise(r => setTimeout(r, ms));
          const __result = await (async function(){
            try { ${pageScript} } catch (e) { return { __error: String(e) }; }

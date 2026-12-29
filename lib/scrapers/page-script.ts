@@ -1616,11 +1616,15 @@ export const ADIDAS_PAGE_SCRIPT = `
   return product;
 `;
 
-/** Puma: Layer 1's own parser, serialized; the page drops its spConfig script once it runs. */
+/**
+ * Puma: Layer 1's own parser, serialized; the page drops its spConfig script once it
+ * runs. It reads the link asked for: a sold-out color's page changes its address to
+ * another color's a moment after it opens.
+ */
 export const PUMA_PAGE_SCRIPT = `
-  const response = await fetch(location.href, { signal: AbortSignal.timeout(8000) });
+  const response = await fetch(__url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error('Puma request failed: ' + response.status);
-  const product = (${pumaProduct})(await response.text(), location.href);
+  const product = (${pumaProduct})(await response.text(), __url);
   if (!product) throw new Error('Puma product data is missing');
   return product;
 `;

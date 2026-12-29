@@ -1,5 +1,5 @@
 // `.ts` keeps this module runnable under node:test (base.ts is a leaf).
-import { BROWSER_HEADERS, readText } from "./base.ts";
+import { BROWSER_HEADERS, goneProduct, readText } from "./base.ts";
 import type { ColorVariant, ParsedProduct, ProductStock } from "./types";
 
 /** The subset of Shopify's /products/<handle>.js response that we use */
@@ -41,6 +41,8 @@ export async function lesbenjaminsApi(
     `https://lesbenjamins.com/products/${parsed.productId}.js`,
     { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(8000) },
   );
+  // The page of a removed product redirects to the catalog; this endpoint says so.
+  if (res.status === 404) return goneProduct(parsed.productId);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return lesbenjaminsProduct(JSON.parse(await readText(res)), parsed.url);
 }
