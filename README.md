@@ -17,7 +17,7 @@ Atelier lives in the menu bar and never shows in the Dock (`LSUIElement`), so it
 - **Watchlist:** track a product, optionally pinned to one color and size, with no duplicate entries.
 - **Background checks:** every tracked product is re-checked on an interval you set, and once on launch.
 - **Notifications:** a local alert when a product comes back in stock or its price drops.
-- **Price history:** each check is recorded, so you can see how a product's price moved.
+- **Price history:** every price or stock change is recorded, so you can see how a product's price moved.
 - **In-app updates:** new versions are downloaded from GitHub Releases and verified by checksum before installing.
 - **Launch at login:** optional, from the settings panel.
 - **Fully local:** all data lives in a local SQLite database. No servers, no accounts, no telemetry.

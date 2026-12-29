@@ -121,6 +121,11 @@ export function ProductResult({
       : (variant?.inStock ?? result.inStock);
   // Tracking + "Open on site" use the color-specific URL — the scheduler checks the right variant.
   const activeUrl = variant?.url ?? url;
+  // Without its own link a color would be checked on the page's color instead.
+  const colorHasNoLink =
+    color !== null &&
+    !variant?.url &&
+    color !== (initialColor ?? defaultColor(result, url));
   // Same dedup rule as the repo ('' coalescing included): the button locks only
   // when the selected combo is already tracked; picking a different size/color unlocks it.
   const trackedRow = tracked.find(
@@ -200,7 +205,7 @@ export function ProductResult({
     setTracking(true);
     try {
       // If a target size is selected, that size's stock status; otherwise the
-      // product-wide one (same rule as scheduler.effectiveInStock) — so tracking a
+      // product-wide one (same rule as judgeStock in lib/restock.ts) — so tracking a
       // sold-out size turns the list dot red immediately.
       const targetSize = size
         ? activeSizes.find((s) => s.label.toLowerCase() === size.toLowerCase())
@@ -216,6 +221,7 @@ export function ProductResult({
         trackPrice: notifyPrice,
         lastPrice:
           targetSize?.price ?? fetched?.price ?? variant?.price ?? result.price,
+        currency: fetched?.currency ?? result.currency,
         lastInStock: effectiveInStock,
         sizes: activeSizes,
         colors: result.colors,
@@ -319,6 +325,12 @@ export function ProductResult({
                 </button>
               </p>
             )}
+            {colorHasNoLink && !refreshing && (
+              <p role="status" className="mt-2 text-xs text-ink-soft">
+                This color has no link of its own, so it can&apos;t be tracked
+                separately.
+              </p>
+            )}
           </div>
         )}
 
@@ -372,6 +384,7 @@ export function ProductResult({
               tracking ||
               variantLoading ||
               colorFailed ||
+              colorHasNoLink ||
               (!notifyStock && !notifyPrice)
             }
             className={cn(

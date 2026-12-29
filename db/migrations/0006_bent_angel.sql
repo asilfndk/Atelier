@@ -1,0 +1,1 @@
+ALTER TABLE `tracked_products` ADD `currency` text;

@@ -80,7 +80,7 @@ export function Watchlist({ products, onSelect, selectedId }: Props) {
                 </p>
                 <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-muted">
                   <span className="text-ink-soft">
-                    {formatPrice(p.lastPrice, "TRY")}
+                    {formatPrice(p.lastPrice, p.currency)}
                   </span>
                   {p.targetSize && (
                     <span className="border border-hairline px-1">
