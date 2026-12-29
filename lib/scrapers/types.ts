@@ -38,6 +38,8 @@ export const productStockSchema = z.object({
   sizes: z.array(sizeSchema).max(MAX_ITEMS),
   /** Whether at least one size/color is in stock */
   inStock: z.boolean(),
+  /** The store no longer sells it: out of stock in every size, listed or not */
+  gone: z.boolean().optional(),
   /** Per-color image/sizes/URL (produced by Zara, Mango and Sephora) */
   colorVariants: z.array(colorVariantSchema).max(MAX_ITEMS).optional(),
 });

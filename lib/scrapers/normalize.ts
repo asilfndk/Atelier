@@ -69,8 +69,12 @@ export function normalizeRaw(raw: unknown): unknown {
     imageUrl: toImageUrl(r.imageUrl),
     colors,
     sizes,
+    ...(r.gone === true ? { gone: true } : {}),
     inStock:
-      typeof r.inStock === "boolean" ? r.inStock : sizes.some((s) => s.inStock),
+      r.gone !== true &&
+      (typeof r.inStock === "boolean"
+        ? r.inStock
+        : sizes.some((s) => s.inStock)),
     ...(colorVariants.length ? { colorVariants } : {}),
   };
 }

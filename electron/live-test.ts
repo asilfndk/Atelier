@@ -85,7 +85,7 @@ const LISTINGS = [
   // Stradivarius — direct product URL (itxrest detail arrives unwrapped).
   "https://www.stradivarius.com/tr/asimetrik-triko-kazak-l05065702",
   // Pull & Bear — direct product URLs (multi-color, unwrapped detail + bundled detail).
-  "https://www.pullandbear.com/tr/keten-jogger-pantolon-l03671509?cS=717&pelement=744752801",
+  "https://www.pullandbear.com/tr/keten-jogger-pantolon-l03671509?cS=800&pelement=744752801",
   "https://www.pullandbear.com/tr/leopar-desenli-baggy-jean-l07670372",
   // Lefties — direct product URL (multi-color jeans).
   "https://www.lefties.com/tr/en/woman/clothing/jeans/lightweight-striped-culotte-jeans-c1030267526p747880059.html?colorId=104&parentId=747884869",

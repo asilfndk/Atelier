@@ -5,7 +5,7 @@
  * product: a block page (HTTP 403, 429 or a server error) or a page without any
  * product data (a page title or description is none). Both would otherwise be
  * recorded as "sold out", and the next good check would then announce a restock
- * that never happened. A 404 passes: the product is gone, which is news.
+ * that never happened. A 404 passes, marked `gone`: that is news.
  *
  * `ids`: the product id asked for, and the one in the URL the page ended on
  * (null: not a product URL). Stores redirect a withdrawn product to its category,
@@ -20,8 +20,8 @@ export function assertProductPage(
   if (status === 403 || status === 429 || status >= 500) {
     throw new Error(`The store refused the page (HTTP ${status}).`);
   }
-  if (status === 404 || status === 410) return raw;
   const r = (raw ?? {}) as Record<string, unknown>;
+  if (status === 404 || status === 410) return { ...r, gone: true };
   if (
     ids &&
     (ids.landed === null || (ids.landed !== ids.asked && r.noProduct === true))

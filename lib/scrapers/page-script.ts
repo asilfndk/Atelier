@@ -1275,8 +1275,6 @@ const MANGO_BLOCK = `
       }).filter((v) => v.color);
       if (variants.length) {
         out.noProduct = false;
-        out.colorVariants = variants;
-        out.colors = variants.map((v) => v.color);
         // The color segment in the URL (.../{productId}/{colorId}/{look}) determines the active color.
         const segs = path.split('/').filter(Boolean);
         const colorId = segs.length >= 2 ? segs[segs.length - 2] : null;
@@ -1286,6 +1284,9 @@ const MANGO_BLOCK = `
         let activeIdx = cols.findIndex((c) => sameId(c.id, colorId));
         if (activeIdx < 0) activeIdx = 0;
         const active = variants[activeIdx];
+        // The asked color first, as in the other stores.
+        out.colorVariants = [active, ...variants.filter((v) => v !== active)];
+        out.colors = out.colorVariants.map((v) => v.color);
         if (active.sizes.length) {
           out.sizes = active.sizes;
           out.inStock = active.sizes.some((s) => s.inStock);
@@ -1514,6 +1515,8 @@ export const NIKE_PAGE_SCRIPT = `
   const state = JSON.parse(document.getElementById('__NEXT_DATA__')?.textContent || 'null')?.props?.pageProps;
   const product = state?.selectedProduct;
   if (!product?.productInfo?.fullTitle) throw new Error('Nike product data is missing');
+  const style = location.pathname.match(/\\/([A-Z0-9]+-\\d{3})\\/?$/i)?.[1];
+  if (style && style.toUpperCase() !== product.styleColor) throw new Error('Nike requested color is missing');
   // ACTIVE in server state means a listed SKU, not an available size.
   let inputs = [];
   for (let i = 0; i < 60; i++) {
@@ -1538,6 +1541,9 @@ export const NIKE_PAGE_SCRIPT = `
     ...(color.styleColor === product.styleColor ? { imageUrl, sizes, price } : {})
   }));
   return {
+    // Nike redirects a color it doesn't sell to the product's own link, which shows
+    // another color: assertProductPage then refuses it, unless that link was asked for.
+    noProduct: !style,
     name: product.productInfo.fullTitle, price, currency: product.prices?.currency || 'TRY', imageUrl,
     colors: colorVariants.map(v => v.color), colorVariants, sizes, inStock: sizes.some(s => s.inStock)
   };

@@ -19,8 +19,14 @@ test("assertProductPage refuses a page without product data", () => {
 
 test("assertProductPage lets products, dead links and script errors through", () => {
   // 0: no navigation was seen.
-  for (const status of [0, 200, 404, 410]) {
+  for (const status of [0, 200]) {
     assert.equal(assertProductPage(status, BLOCKED), BLOCKED);
+  }
+  for (const status of [404, 410]) {
+    assert.deepEqual(assertProductPage(status, BLOCKED), {
+      ...BLOCKED,
+      gone: true,
+    });
   }
   const titled = { name: "Ceket", noProduct: true, price: 100 };
   assert.equal(assertProductPage(200, titled), titled);
@@ -48,5 +54,5 @@ test("assertProductPage refuses a redirect to another page", () => {
   assert.throws(() => check(category, "eyeliner"), /another page/);
   assert.equal(check(product, "renamed-slug"), product);
   assert.equal(check(category, "10209614"), category);
-  assert.equal(check(category, null, 404), category);
+  assert.deepEqual(check(category, null, 404), { ...category, gone: true });
 });
