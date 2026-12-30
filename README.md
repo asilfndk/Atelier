@@ -59,6 +59,8 @@ npm run dev                                           # Next dev server (port 30
 
 ## Architecture
 
+What the app promises to do is in [docs/PRODUCT.md](docs/PRODUCT.md), and how it looks in [docs/DESIGN.md](docs/DESIGN.md).
+
 The renderer (Next.js, statically exported) never touches the database or the network. Data access and scraping run in the Electron main process; the renderer reaches them only over IPC, through the `window.api` bridge that `electron/preload.ts` exposes.
 
 ```
